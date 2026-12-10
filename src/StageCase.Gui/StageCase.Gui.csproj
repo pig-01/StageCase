@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>StageCase</AssemblyName>
+    <RootNamespace>StageCase.Gui</RootNamespace>
+    <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>true</SelfContained>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="11.2.8" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.2.8" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.2.8" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.8" />
+    <PackageReference Include="PdfSharpCore" Version="1.3.67" />
+  </ItemGroup>
+  <!-- 與網頁版共用資料層/執行引擎/錄製轉換器，確保 SQLite schema 完全一致 -->
+  <ItemGroup>
+    <Compile Include="..\StageCase\Models.cs" Link="Shared\Models.cs" />
+    <Compile Include="..\StageCase\Db.cs" Link="Shared\Db.cs" />
+    <Compile Include="..\StageCase\Runner.cs" Link="Shared\Runner.cs" />
+    <Compile Include="..\StageCase\PlaywrightCodeConverter.cs" Link="Shared\PlaywrightCodeConverter.cs" />
+    <Compile Include="..\StageCase\RecorderService.cs" Link="Shared\RecorderService.cs" />
+    <Compile Include="..\StageCase\SecretProtector.cs" Link="Shared\SecretProtector.cs" />
+    <Compile Include="..\StageCase\BatchRunner.cs" Link="Shared\BatchRunner.cs" />
+    <Compile Include="..\StageCase\CaseFileSync.cs" Link="Shared\CaseFileSync.cs" />
+    <Compile Include="..\StageCase\GitSync.cs" Link="Shared\GitSync.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Fonts\NotoSansTC-Regular.ttf" LogicalName="StageCase.Gui.Fonts.NotoSansTC-Regular.ttf" />
+    <EmbeddedResource Include="Fonts\NotoSansTC-Bold.ttf" LogicalName="StageCase.Gui.Fonts.NotoSansTC-Bold.ttf" />
+  </ItemGroup>
+</Project>

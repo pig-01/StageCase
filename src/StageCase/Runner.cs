@@ -54,7 +54,14 @@ public sealed class Runner
     private readonly Db _db;
     public Runner(Db db) => _db = db;
 
-    public async Task<RunItem> RunScriptAsync(ScriptItem script)
+    public Task<RunItem> RunScriptAsync(ScriptItem script) => RunScriptAsync(script, null, null, default);
+
+    /// <param name="variables">工作階段變數（如 PASSWORD/SECRET），只存在記憶體，寫入歷史前會遮罩實際值。</param>
+    /// <param name="progress">即時輸出回呼（每步開始/完成）。</param>
+    public async Task<RunItem> RunScriptAsync(ScriptItem script,
+        IReadOnlyDictionary<string, string>? variables,
+        Action<string>? progress,
+        CancellationToken cancellationToken)
     {
         var settings = _db.GetSettings();
         var started = DateTime.Now; var sw = Stopwatch.StartNew();
@@ -72,7 +79,19 @@ public sealed class Runner
         var output = new StringBuilder(); var error = "";
         var resolved = CliResolver.Resolve(settings.PlaywrightCliPath);
         bool ok = true;
-        if (!resolved.Found)
+        var missingVars = new[] { "USERNAME", "PASSWORD", "SECRET" }
+            .Where(v => script.Content.Contains("{{" + v + "}}") &&
+                        (variables is null || !variables.TryGetValue(v, out var val) || string.IsNullOrEmpty(val)))
+            .ToList();
+        if (missingVars.Count > 0)
+        {
+            ok = false;
+            error = $"腳本包含 {{{{{string.Join("}}、{{", missingVars)}}}}} 佔位符，但尚未提供工作階段變數。請先為案例選擇 Space 與帳號組，或在「工作階段變數」欄位輸入（不會存入資料庫），不要把真實密碼寫進腳本。";
+            output.AppendLine(error);
+            progress?.Invoke(error);
+            steps.Add(InsertStep(runId, 1, "(檢查工作階段變數)", null, "", error, 0, "失敗"));
+        }
+        else if (!resolved.Found)
         {
             ok = false;
             error = $"找不到 playwright-cli 執行檔「{settings.PlaywrightCliPath}」。請先安裝 Node.js 20+，再執行：npm install -g @playwright/cli@latest，然後確認 playwright-cli --help 可用；或到「設定」頁指定 playwright-cli 的完整路徑。";
@@ -81,7 +100,7 @@ public sealed class Runner
         }
         else
         {
-            var commands = BuildCommands(script, settings);
+            var commands = BuildCommands(script, settings, variables);
             if (commands.Count == 0)
             {
                 ok = false; error = "腳本內容是空的，沒有可執行指令。";
@@ -91,17 +110,28 @@ public sealed class Runner
             foreach (var (display, args) in commands)
             {
                 order++;
-                var step = await ExecuteStepAsync(runId, order, display, resolved.Exe, resolved.PrefixArgs.Concat(args).ToList(), settings);
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    ok = false; error = "使用者取消執行。";
+                    steps.Add(InsertStep(runId, order, Redact(display, variables), null, "", error, 0, "已取消"));
+                    output.AppendLine(error); progress?.Invoke(error);
+                    break;
+                }
+                progress?.Invoke($"$ {Redact(display, variables)}");
+                var step = await ExecuteStepAsync(runId, order, display, resolved.Exe, resolved.PrefixArgs.Concat(args).ToList(), settings, variables, cancellationToken);
                 steps.Add(step);
-                output.AppendLine($"$ {display}");
+                output.AppendLine($"$ {Redact(display, variables)}");
                 if (!string.IsNullOrEmpty(step.Stdout)) output.AppendLine(step.Stdout.TrimEnd());
                 if (!string.IsNullOrEmpty(step.Stderr)) output.AppendLine(step.Stderr.TrimEnd());
                 output.AppendLine($"[exit code: {(step.ExitCode?.ToString() ?? "逾時/錯誤")}]");
+                progress?.Invoke(output.ToString().TrimEnd().Split('\n').Last());
+                if (!string.IsNullOrEmpty(step.Stdout)) progress?.Invoke(Redact(step.Stdout.TrimEnd(), variables));
+                if (!string.IsNullOrEmpty(step.Stderr)) progress?.Invoke(Redact(step.Stderr.TrimEnd(), variables));
                 if (step.Status != "通過") { ok = false; error = step.Stderr; break; } // 失敗即停止後續指令
             }
         }
         sw.Stop();
-        var status = ok ? "通過" : "失敗";
+        var status = ok ? "通過" : (cancellationToken.IsCancellationRequested ? "已取消" : "失敗");
         using (var c = _db.Open())
         {
             using var cmd = c.CreateCommand();
@@ -119,12 +149,12 @@ public sealed class Runner
             sw.ElapsedMilliseconds, output.ToString(), error ?? "", steps);
     }
 
-    private List<(string Display, List<string> Args)> BuildCommands(ScriptItem script, AppSettings settings)
+    private List<(string Display, List<string> Args)> BuildCommands(ScriptItem script, AppSettings settings, IReadOnlyDictionary<string, string>? variables)
     {
         var list = new List<(string, List<string>)>();
         if (string.Equals(script.ScriptType, "run-code", StringComparison.OrdinalIgnoreCase))
         {
-            var code = Substitute(script.Content.Trim(), settings);
+            var code = Substitute(script.Content.Trim(), settings, variables);
             if (code.Length > 0) list.Add(($"playwright-cli run-code \"{Truncate(code, 120)}\"", new List<string> { "run-code", code }));
             return list;
         }
@@ -132,7 +162,7 @@ public sealed class Runner
         {
             var line = raw.Trim();
             if (line.Length == 0 || line.StartsWith("#")) continue;
-            line = Substitute(line, settings);
+            line = Substitute(line, settings, variables);
             var tokens = CliResolver.Tokenize(line);
             if (tokens.Count > 0 && (tokens[0] == "playwright-cli" || tokens[0].EndsWith("playwright-cli.exe") || tokens[0].EndsWith("playwright-cli.cmd")))
                 tokens.RemoveAt(0);
@@ -142,8 +172,31 @@ public sealed class Runner
         }
         return list;
     }
-    private static string Substitute(string s, AppSettings settings) =>
-        s.Replace("{{BASE_URL}}", settings.BaseUrl ?? "").Replace("${BASE_URL}", settings.BaseUrl ?? "");
+    private static string Substitute(string s, AppSettings settings, IReadOnlyDictionary<string, string>? variables)
+    {
+        // Space 的 DOMAIN/BASE_URL 優先於全域設定；未選 Space 時 fallback 全域 Base URL
+        var domain = variables is not null && variables.TryGetValue("DOMAIN", out var d) && !string.IsNullOrEmpty(d)
+            ? d : (settings.BaseUrl ?? "");
+        var result = s.Replace("{{DOMAIN}}", domain)
+                      .Replace("{{BASE_URL}}", domain)
+                      .Replace("${BASE_URL}", domain);
+        if (variables is not null)
+            foreach (var (k, v) in variables)
+                if (k is not ("DOMAIN" or "BASE_URL"))
+                    result = result.Replace("{{" + k + "}}", v ?? "");
+        return result;
+    }
+
+    /// <summary>把工作階段變數的實際值從顯示/歷史文字中遮罩，避免密碼落入 SQLite。</summary>
+    internal static string Redact(string text, IReadOnlyDictionary<string, string>? variables)
+    {
+        if (string.IsNullOrEmpty(text) || variables is null) return text;
+        var result = text;
+        foreach (var (k, v) in variables)
+            if (k is "PASSWORD" or "SECRET" && !string.IsNullOrEmpty(v))
+                result = result.Replace(v, "{{" + k + "}}");
+        return result;
+    }
     private static string Truncate(string s, int n) => s.Length <= n ? s.Replace("\n", " ") : s[..n].Replace("\n", " ") + "…";
 
     private RunStep InsertStep(long runId, int order, string command, int? exit, string stdout, string stderr, long ms, string status)
@@ -160,9 +213,10 @@ public sealed class Runner
         return new RunStep(id, runId, order, command, exit, stdout, stderr, ms, status);
     }
 
-    private async Task<RunStep> ExecuteStepAsync(long runId, int order, string display, string exe, List<string> args, AppSettings settings)
+    private async Task<RunStep> ExecuteStepAsync(long runId, int order, string display, string exe, List<string> args, AppSettings settings, IReadOnlyDictionary<string, string>? variables, CancellationToken cancellationToken)
     {
         var sw = Stopwatch.StartNew();
+        display = Redact(display, variables);
         var workDir = string.IsNullOrWhiteSpace(settings.WorkingDirectory) ? Directory.GetCurrentDirectory() : settings.WorkingDirectory;
         if (!Directory.Exists(workDir))
             return InsertStep(runId, order, display, null, "", $"工作目錄不存在：{workDir}（請到設定頁修正）", 0, "失敗");
@@ -184,7 +238,8 @@ public sealed class Runner
             psi.FileName = exe;
             foreach (var a in args) psi.ArgumentList.Add(a);
         }
-        if (!string.IsNullOrWhiteSpace(settings.BaseUrl)) psi.Environment["BASE_URL"] = settings.BaseUrl;
+        var envDomain = variables is not null && variables.TryGetValue("DOMAIN", out var vd) && !string.IsNullOrEmpty(vd) ? vd : settings.BaseUrl;
+        if (!string.IsNullOrWhiteSpace(envDomain)) { psi.Environment["BASE_URL"] = envDomain; psi.Environment["DOMAIN"] = envDomain; }
         foreach (var raw in (settings.EnvironmentVariables ?? "").Replace("\r\n", "\n").Split('\n'))
         {
             var line = raw.Trim();
@@ -197,16 +252,20 @@ public sealed class Runner
             using var proc = Process.Start(psi)!;
             var outTask = proc.StandardOutput.ReadToEndAsync();
             var errTask = proc.StandardError.ReadToEndAsync();
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(Math.Clamp(settings.TimeoutSeconds, 1, 3600)));
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            cts.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(settings.TimeoutSeconds, 1, 3600)));
             try { await proc.WaitForExitAsync(cts.Token); }
             catch (OperationCanceledException)
             {
                 try { proc.Kill(entireProcessTree: true); } catch { }
                 sw.Stop();
-                return InsertStep(runId, order, display, null, await Safe(outTask), $"執行逾時（{settings.TimeoutSeconds} 秒），已終止程序。", sw.ElapsedMilliseconds, "失敗");
+                var cancelled = cancellationToken.IsCancellationRequested;
+                return InsertStep(runId, order, display, null, Redact(await Safe(outTask), variables),
+                    cancelled ? "使用者取消執行，已終止程序。" : $"執行逾時（{settings.TimeoutSeconds} 秒），已終止程序。",
+                    sw.ElapsedMilliseconds, cancelled ? "已取消" : "失敗");
             }
             sw.Stop();
-            var stdout = await outTask; var stderr = await errTask;
+            var stdout = Redact(await outTask, variables); var stderr = Redact(await errTask, variables);
             var status = proc.ExitCode == 0 ? "通過" : "失敗";
             return InsertStep(runId, order, display, proc.ExitCode, stdout, stderr, sw.ElapsedMilliseconds, status);
         }

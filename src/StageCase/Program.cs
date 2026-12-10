@@ -63,10 +63,17 @@ var app = builder.Build();
 static string S(SqliteDataReader r, string col) => r[col] is DBNull ? "" : Convert.ToString(r[col]) ?? "";
 static long L(SqliteDataReader r, string col) => Convert.ToInt64(r[col]);
 static long? LN(SqliteDataReader r, string col) => r[col] is DBNull ? null : Convert.ToInt64(r[col]);
+static bool HasCol(SqliteDataReader r, string col)
+{
+    for (int i = 0; i < r.FieldCount; i++) if (r.GetName(i) == col) return true;
+    return false;
+}
 static TestCase ReadCase(SqliteDataReader r) => new(L(r, "id"), S(r, "title"), S(r, "description"), S(r, "priority"), S(r, "tags"), S(r, "status"), S(r, "created_at"), S(r, "updated_at"),
-    r.GetOrdinal("script_count") >= 0 && !(r["script_count"] is DBNull) ? Convert.ToInt32(r["script_count"]) : 0);
+    HasCol(r, "script_count") && !(r["script_count"] is DBNull) ? Convert.ToInt32(r["script_count"]) : 0,
+    HasCol(r, "space_id") ? LN(r, "space_id") : null,
+    HasCol(r, "credential_id") ? LN(r, "credential_id") : null);
 static ScriptItem ReadScript(SqliteDataReader r) => new(L(r, "id"), LN(r, "test_case_id"),
-    r.GetOrdinal("case_title") >= 0 && !(r["case_title"] is DBNull) ? S(r, "case_title") : null,
+    HasCol(r, "case_title") && !(r["case_title"] is DBNull) ? S(r, "case_title") : null,
     S(r, "name"), S(r, "script_type"), S(r, "content"), S(r, "version_note"), S(r, "created_at"), S(r, "updated_at"));
 static RunItem ReadRun(SqliteDataReader r) => new(L(r, "id"), LN(r, "script_id"), S(r, "script_name"), LN(r, "test_case_id"),
     S(r, "status"), S(r, "started_at"), r["finished_at"] is DBNull ? null : S(r, "finished_at"), L(r, "duration_ms"), S(r, "output"), S(r, "error"));
