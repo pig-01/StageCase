@@ -1,8 +1,19 @@
-# StageCase v1.0.0
+# StageCase v1.1.0
 
-StageCase GUI 正式版首個 Release 🎭
+StageCase v1.1.0：導覽重構 + Agent 整合 + 專屬圖示 🎭
 以 **.NET 11 + Avalonia** 開發的桌面 GUI，結合 playwright-cli 做瀏覽器自動化測試，
 單一執行檔交付，案例、腳本、Spaces 與執行紀錄全部存在本機 SQLite。
+
+## ✨ v1.1.0 更新
+
+- 🧭 **導覽重構**：上方 Action 列美化（圖示＋文字、選中狀態）；「Spaces 設定」與「批量測試」
+  拆為獨立頁面，「分享與同步」改名；左側點選案例直接開啟案例與腳本；
+  移除左下角重複的匯入/匯出 JSON；主區改畫面切換/頁簽，不再整頁捲動
+- ✦ **Agent 整合**：同一 exe 支援 CLI 子命令（`space/case/script/skill`，`--json` 輸出，
+  不輸出密碼）；內建 skill 可一鍵安裝到 `~/.claude/skills/stagecase/`；
+  GUI「Agent」頁可在終端機開啟 claude/codex/gemini 或自訂 agent 撰寫案例
+- 🎨 **專屬圖示**：深藍舞台＋勾選清單＋播放鈕，工作列/標題列/左上角品牌區一致顯示
+- 🖤 輸出黑框 hover 不再反白，維持深底淺字（文字選取反白保留）
 
 ## ✨ 亮點功能
 
@@ -19,8 +30,8 @@ StageCase GUI 正式版首個 Release 🎭
 
 | 檔案 | 說明 |
 | --- | --- |
-| `StageCase-v1.0.0-win-x64.zip` | Windows x64：解壓後雙擊 `StageCase.exe` |
-| `StageCase-v1.0.0-linux-x64.zip` | Linux x64：解壓後執行 `./StageCase` |
+| `StageCase-v1.1.0-win-x64.zip` | Windows x64：解壓後雙擊 `StageCase.exe` |
+| `StageCase-v1.1.0-linux-x64.zip` | Linux x64：解壓後執行 `./StageCase` |
 | `SHA256SUMS.txt` | 上述兩個 zip 的 SHA-256 校驗碼 |
 
 self-contained single-file，目標機器不需安裝 .NET Runtime。
@@ -37,14 +48,14 @@ playwright-cli --help
 Windows：
 
 ```powershell
-Expand-Archive StageCase-v1.0.0-win-x64.zip
+Expand-Archive StageCase-v1.1.0-win-x64.zip
 .\StageCase.exe
 ```
 
 Linux：
 
 ```bash
-unzip StageCase-v1.0.0-linux-x64.zip
+unzip StageCase-v1.1.0-linux-x64.zip
 chmod +x StageCase
 ./StageCase
 ```

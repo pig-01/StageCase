@@ -2,9 +2,9 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="StageCase.Gui.MainWindow"
         Title="StageCase — playwright-cli 測試案例管理"
-        Width="1280" Height="860" MinWidth="1024" MinHeight="700"
+        Width="1440" Height="900" MinWidth="1100" MinHeight="720"
         FontFamily="Noto Sans CJK TC, Microsoft JhengHei, Segoe UI, sans-serif"
-        Background="#F3F5F9">
+        Background="#EEF2F7">
   <Window.Styles>
     <Style Selector="ListBoxItem">
       <Setter Property="Background" Value="Transparent"/>
@@ -14,7 +14,7 @@
       <Setter Property="Background" Value="Transparent"/>
     </Style>
     <Style Selector="TextBox.field">
-      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="CornerRadius" Value="7"/>
       <Setter Property="Padding" Value="10,7"/>
       <Setter Property="FontSize" Value="13"/>
     </Style>
@@ -23,363 +23,500 @@
       <Setter Property="Foreground" Value="#5B6B82"/>
       <Setter Property="Margin" Value="0,0,0,4"/>
     </Style>
+    <!-- 頂部 Action 導覽按鈕 -->
+    <Style Selector="Button.nav">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="#C7D3E8"/>
+      <Setter Property="CornerRadius" Value="9"/>
+      <Setter Property="Padding" Value="11,8"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="BorderThickness" Value="0"/>
+    </Style>
+    <Style Selector="Button.nav:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#24365E"/>
+      <Setter Property="TextElement.Foreground" Value="White"/>
+    </Style>
+    <Style Selector="Button.nav-selected">
+      <Setter Property="Background" Value="#F97316"/>
+      <Setter Property="Foreground" Value="White"/>
+    </Style>
+    <Style Selector="Button.nav-selected:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#EA6A0A"/>
+      <Setter Property="TextElement.Foreground" Value="White"/>
+    </Style>
+    <!-- 輸出黑框：hover / focus 不反白，維持深底淺字；文字選取反白保留 -->
+    <Style Selector="TextBox.output">
+      <Setter Property="Background" Value="#101827"/>
+      <Setter Property="Foreground" Value="#D1FAE5"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="CornerRadius" Value="10"/>
+      <Setter Property="Padding" Value="14"/>
+      <Setter Property="FontFamily" Value="Noto Sans Mono CJK TC, Consolas, monospace"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="SelectionBrush" Value="#2563EB"/>
+      <Setter Property="SelectionForegroundBrush" Value="White"/>
+    </Style>
+    <Style Selector="TextBox.output:pointerover">
+      <Setter Property="Background" Value="#101827"/>
+      <Setter Property="Foreground" Value="#D1FAE5"/>
+    </Style>
+    <Style Selector="TextBox.output:focus">
+      <Setter Property="Background" Value="#101827"/>
+      <Setter Property="Foreground" Value="#D1FAE5"/>
+    </Style>
+    <Style Selector="TextBox.output:pointerover /template/ Border">
+      <Setter Property="Background" Value="#101827"/>
+      <Setter Property="BorderBrush" Value="#101827"/>
+    </Style>
+    <Style Selector="TextBox.output:focus /template/ Border">
+      <Setter Property="Background" Value="#101827"/>
+      <Setter Property="BorderBrush" Value="#101827"/>
+    </Style>
+    <Style Selector="TabItem">
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Padding" Value="12,7"/>
+    </Style>
   </Window.Styles>
-  <Grid ColumnDefinitions="330,*">
-    <!-- 左側 -->
-    <Border Grid.Column="0" Background="#16213A" Padding="20">
-      <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto">
-        <StackPanel Grid.Row="0" Spacing="4">
-          <TextBlock Text="StageCase" FontSize="26" FontWeight="Bold" Foreground="White"/>
-          <TextBlock Text="playwright-cli 測試案例管理" FontSize="13" Foreground="#A9B7D0"/>
-          <Border Background="#24365E" CornerRadius="6" Padding="8,4" HorizontalAlignment="Left" Margin="0,8,0,0">
-            <TextBlock Text="GUI 正式版 · Avalonia" FontSize="12" Foreground="#BFDBFE"/>
-          </Border>
-        </StackPanel>
 
-        <StackPanel Grid.Row="1" Margin="0,18,0,14" Spacing="8">
-          <Grid ColumnDefinitions="*,*,*">
-            <Border Grid.Column="0" Background="#1E2D4D" CornerRadius="8" Padding="10" Margin="0,0,6,0">
-              <StackPanel><TextBlock x:Name="StatTotal" Text="0" FontSize="20" FontWeight="Bold" Foreground="White"/><TextBlock Text="案例" FontSize="12" Foreground="#A9B7D0"/></StackPanel>
+  <Grid RowDefinitions="Auto,*">
+    <!-- ===== 頂部 Action 列 ===== -->
+    <Border Grid.Row="0" Background="#16213A" Padding="18,10">
+      <Grid ColumnDefinitions="Auto,*">
+        <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+          <Panel Width="40" Height="40">
+            <Border x:Name="BrandFallback" Background="#F97316" CornerRadius="9">
+              <TextBlock Text="S" FontSize="20" FontWeight="Bold" Foreground="White"
+                         HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
-            <Border Grid.Column="1" Background="#1E2D4D" CornerRadius="8" Padding="10" Margin="3,0,3,0">
-              <StackPanel><TextBlock x:Name="StatPass" Text="0" FontSize="20" FontWeight="Bold" Foreground="#4ADE80"/><TextBlock Text="執行通過" FontSize="12" Foreground="#A9B7D0"/></StackPanel>
-            </Border>
-            <Border Grid.Column="2" Background="#1E2D4D" CornerRadius="8" Padding="10" Margin="6,0,0,0">
-              <StackPanel><TextBlock x:Name="StatFail" Text="0" FontSize="20" FontWeight="Bold" Foreground="#F87171"/><TextBlock Text="執行失敗" FontSize="12" Foreground="#A9B7D0"/></StackPanel>
-            </Border>
-          </Grid>
-          <TextBlock x:Name="RecentRunText" Text="尚無執行紀錄" FontSize="12" Foreground="#A9B7D0" TextWrapping="Wrap"/>
+            <Image x:Name="BrandIcon" Width="40" Height="40" IsVisible="False"/>
+          </Panel>
+          <StackPanel VerticalAlignment="Center" Spacing="0">
+            <TextBlock Text="StageCase" FontSize="19" FontWeight="Bold" Foreground="White"/>
+            <TextBlock Text="playwright-cli 測試案例管理" FontSize="11" Foreground="#A9B7D0"/>
+          </StackPanel>
         </StackPanel>
-
-        <StackPanel Grid.Row="2" Spacing="8" Margin="0,0,0,12">
-          <TextBox x:Name="SearchBox" Watermark="搜尋標題 / 說明 / 標籤" FontSize="13" CornerRadius="6" Padding="10,7"/>
-          <Grid ColumnDefinitions="*,*">
-            <ComboBox x:Name="StatusFilter" Grid.Column="0" Margin="0,0,5,0" HorizontalAlignment="Stretch"/>
-            <ComboBox x:Name="PriorityFilter" Grid.Column="1" Margin="5,0,0,0" HorizontalAlignment="Stretch"/>
-          </Grid>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6"
+                    HorizontalAlignment="Right" VerticalAlignment="Center">
+          <Button x:Name="NavCaseButton" Classes="nav" Content="▦ 案例與腳本"/>
+          <Button x:Name="NavSpacesButton" Classes="nav" Content="◈ Spaces 設定"/>
+          <Button x:Name="NavBatchButton" Classes="nav" Content="▶ 批量測試"/>
+          <Button x:Name="NavShareButton" Classes="nav" Content="⇄ 分享與同步"/>
+          <Button x:Name="NavAgentButton" Classes="nav" Content="✦ Agent"/>
+          <Button x:Name="NavHistoryButton" Classes="nav" Content="☰ 執行歷史"/>
+          <Button x:Name="NavSettingsButton" Classes="nav" Content="⚙ 設定"/>
         </StackPanel>
-
-        <Grid Grid.Row="3" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
-          <TextBlock Text="測試案例" FontSize="15" FontWeight="Bold" Foreground="White" VerticalAlignment="Center"/>
-          <Button x:Name="AddCaseButton" Grid.Column="1" Content="＋ 新增案例" Background="#F97316" Foreground="White" CornerRadius="6" Padding="12,7" FontWeight="Bold"/>
-        </Grid>
-
-        <ListBox x:Name="CaseList" Grid.Row="4" Background="Transparent" BorderThickness="0">
-          <ListBox.ItemTemplate>
-            <DataTemplate>
-              <Border Background="White" CornerRadius="10" Padding="13" Margin="0,0,0,10">
-                <StackPanel Spacing="6">
-                  <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="Bold" Foreground="#172033" TextWrapping="Wrap"/>
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <Border Background="{Binding PriorityBrush}" CornerRadius="10" Padding="8,2">
-                      <TextBlock Text="{Binding Priority, StringFormat='優先級 {0}'}" FontSize="11" Foreground="{Binding PriorityTextBrush}"/>
-                    </Border>
-                    <Border Background="{Binding StatusBrush}" CornerRadius="10" Padding="8,2">
-                      <TextBlock Text="{Binding Status}" FontSize="11" Foreground="#374151"/>
-                    </Border>
-                  </StackPanel>
-                  <TextBlock Text="{Binding Meta}" FontSize="11" Foreground="#5B6B82" TextWrapping="Wrap"/>
-                </StackPanel>
-              </Border>
-            </DataTemplate>
-          </ListBox.ItemTemplate>
-        </ListBox>
-
-        <Grid Grid.Row="5" ColumnDefinitions="*,*" Margin="0,12,0,0">
-          <Button x:Name="ExportButton" Grid.Column="0" Content="匯出 JSON" Background="#24365E" Foreground="White" Margin="0,0,5,0" CornerRadius="6" Padding="10,8"/>
-          <Button x:Name="ImportButton" Grid.Column="1" Content="匯入 JSON" Background="#24365E" Foreground="White" Margin="5,0,0,0" CornerRadius="6" Padding="10,8"/>
-        </Grid>
       </Grid>
     </Border>
 
-    <!-- 主區域 -->
-    <TabControl Grid.Column="1" Margin="18,14,18,14">
-      <TabItem Header="案例與腳本">
-        <ScrollViewer>
-          <StackPanel Spacing="14" Margin="4,10,10,10">
-            <Grid ColumnDefinitions="*,Auto,Auto">
-              <StackPanel Spacing="3">
-                <TextBlock x:Name="DetailTitle" Text="StageCase" FontSize="23" FontWeight="Bold" Foreground="#172033"/>
-                <TextBlock x:Name="MessageText" Text="" FontSize="13" Foreground="#5B6B82" TextWrapping="Wrap"/>
-              </StackPanel>
-              <Button x:Name="CancelRunButton" Grid.Column="1" Content="取消執行" CornerRadius="8" Padding="14,10" FontWeight="Bold" IsEnabled="False" Margin="0,0,8,0" VerticalAlignment="Top"/>
-              <Button x:Name="RunButton" Grid.Column="2" Content="▶ 執行腳本" Background="#2563EB" Foreground="White" CornerRadius="8" Padding="18,11" FontSize="15" FontWeight="Bold" VerticalAlignment="Top"/>
-            </Grid>
+    <Grid Grid.Row="1" ColumnDefinitions="308,*">
+      <!-- ===== 左側：統計 + 案例清單 ===== -->
+      <Border Grid.Column="0" Background="#1B2A47" Padding="16">
+        <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
+          <Grid Grid.Row="0" ColumnDefinitions="*,*,*" Margin="0,0,0,10">
+            <Border Grid.Column="0" Background="#24365E" CornerRadius="9" Padding="10" Margin="0,0,5,0">
+              <StackPanel><TextBlock x:Name="StatTotal" Text="0" FontSize="19" FontWeight="Bold" Foreground="White"/><TextBlock Text="案例" FontSize="11" Foreground="#A9B7D0"/></StackPanel>
+            </Border>
+            <Border Grid.Column="1" Background="#24365E" CornerRadius="9" Padding="10" Margin="2,0,2,0">
+              <StackPanel><TextBlock x:Name="StatPass" Text="0" FontSize="19" FontWeight="Bold" Foreground="#4ADE80"/><TextBlock Text="執行通過" FontSize="11" Foreground="#A9B7D0"/></StackPanel>
+            </Border>
+            <Border Grid.Column="2" Background="#24365E" CornerRadius="9" Padding="10" Margin="5,0,0,0">
+              <StackPanel><TextBlock x:Name="StatFail" Text="0" FontSize="19" FontWeight="Bold" Foreground="#F87171"/><TextBlock Text="執行失敗" FontSize="11" Foreground="#A9B7D0"/></StackPanel>
+            </Border>
+          </Grid>
 
-            <!-- 案例編輯 -->
-            <Border Background="White" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="10" Padding="14">
-              <StackPanel Spacing="10">
-                <Grid ColumnDefinitions="*,Auto,Auto">
+          <StackPanel Grid.Row="1" Spacing="8" Margin="0,0,0,12">
+            <TextBlock x:Name="RecentRunText" Text="尚無執行紀錄" FontSize="12" Foreground="#A9B7D0" TextWrapping="Wrap"/>
+            <TextBox x:Name="SearchBox" Watermark="搜尋標題 / 說明 / 標籤" FontSize="13" CornerRadius="7" Padding="10,7"/>
+            <Grid ColumnDefinitions="*,*">
+              <ComboBox x:Name="StatusFilter" Grid.Column="0" Margin="0,0,5,0" HorizontalAlignment="Stretch"/>
+              <ComboBox x:Name="PriorityFilter" Grid.Column="1" Margin="5,0,0,0" HorizontalAlignment="Stretch"/>
+            </Grid>
+          </StackPanel>
+
+          <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+            <TextBlock Text="測試案例" FontSize="15" FontWeight="Bold" Foreground="White" VerticalAlignment="Center"/>
+            <Button x:Name="AddCaseButton" Grid.Column="1" Content="＋ 新增案例" Background="#F97316" Foreground="White" CornerRadius="7" Padding="12,7" FontWeight="Bold"/>
+          </Grid>
+
+          <ListBox x:Name="CaseList" Grid.Row="3" Background="Transparent" BorderThickness="0">
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <Border Background="White" CornerRadius="10" Padding="12" Margin="0,0,0,9">
+                  <StackPanel Spacing="6">
+                    <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="Bold" Foreground="#172033" TextWrapping="Wrap"/>
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <Border Background="{Binding PriorityBrush}" CornerRadius="10" Padding="8,2">
+                        <TextBlock Text="{Binding Priority, StringFormat='優先級 {0}'}" FontSize="11" Foreground="{Binding PriorityTextBrush}"/>
+                      </Border>
+                      <Border Background="{Binding StatusBrush}" CornerRadius="10" Padding="8,2">
+                        <TextBlock Text="{Binding Status}" FontSize="11" Foreground="#374151"/>
+                      </Border>
+                    </StackPanel>
+                    <TextBlock Text="{Binding Meta}" FontSize="11" Foreground="#5B6B82" TextWrapping="Wrap"/>
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+
+          <TextBlock Grid.Row="4" Margin="0,10,0,0" FontSize="11" Foreground="#7E90B3" TextWrapping="Wrap"
+                     Text="點選案例即可在右側開啟案例與腳本。匯入 / 匯出請到「分享與同步」。"/>
+        </Grid>
+      </Border>
+
+      <!-- ===== 主區（畫面切換，無整頁捲軸） ===== -->
+      <Panel Grid.Column="1" Margin="16,12,16,12">
+
+        <!-- 頁面 0：案例與腳本 -->
+        <Grid x:Name="PageCase" RowDefinitions="Auto,*,196">
+          <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,10">
+            <StackPanel Spacing="2">
+              <TextBlock x:Name="DetailTitle" Text="StageCase" FontSize="22" FontWeight="Bold" Foreground="#172033"/>
+              <TextBlock x:Name="MessageText" Text="" FontSize="12" Foreground="#5B6B82" TextWrapping="Wrap"/>
+            </StackPanel>
+            <Button x:Name="CancelRunButton" Grid.Column="1" Content="取消執行" CornerRadius="8" Padding="14,10" FontWeight="Bold" IsEnabled="False" Margin="0,0,8,0" VerticalAlignment="Center"/>
+            <Button x:Name="RunButton" Grid.Column="2" Content="▶ 執行腳本" Background="#2563EB" Foreground="White" CornerRadius="8" Padding="18,11" FontSize="15" FontWeight="Bold" VerticalAlignment="Center"/>
+          </Grid>
+
+          <Grid Grid.Row="1" ColumnDefinitions="348,*">
+            <!-- 案例資訊 -->
+            <Border Grid.Column="0" Background="White" BorderBrush="#D7E0EC" BorderThickness="1" CornerRadius="12" Padding="14" Margin="0,0,12,0">
+              <Grid RowDefinitions="Auto,*">
+                <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,10">
                   <TextBlock Text="測試案例" FontSize="15" FontWeight="Bold" Foreground="#172033" VerticalAlignment="Center"/>
-                  <Button x:Name="DeleteCaseButton" Grid.Column="1" Content="刪除案例" Foreground="#B91C1C" CornerRadius="6" Padding="12,7" Margin="0,0,8,0"/>
-                  <Button x:Name="SaveCaseButton" Grid.Column="2" Content="儲存案例" Background="#0F766E" Foreground="White" CornerRadius="6" Padding="14,7" FontWeight="Bold"/>
+                  <Button x:Name="DeleteCaseButton" Grid.Column="1" Content="刪除" Foreground="#B91C1C" CornerRadius="7" Padding="11,7" Margin="0,0,8,0"/>
+                  <Button x:Name="SaveCaseButton" Grid.Column="2" Content="儲存案例" Background="#0F766E" Foreground="White" CornerRadius="7" Padding="13,7" FontWeight="Bold"/>
                 </Grid>
-                <StackPanel><TextBlock Classes="label" Text="標題"/><TextBox x:Name="CaseTitleBox" Classes="field" Watermark="案例標題"/></StackPanel>
-                <StackPanel><TextBlock Classes="label" Text="說明"/><TextBox x:Name="CaseDescBox" Classes="field" AcceptsReturn="True" Height="58" TextWrapping="Wrap" Watermark="案例說明"/></StackPanel>
-                <Grid ColumnDefinitions="*,*,2*">
-                  <StackPanel Grid.Column="0" Margin="0,0,8,0"><TextBlock Classes="label" Text="優先級"/><ComboBox x:Name="CasePriorityBox" HorizontalAlignment="Stretch"/></StackPanel>
-                  <StackPanel Grid.Column="1" Margin="0,0,8,0"><TextBlock Classes="label" Text="狀態"/><ComboBox x:Name="CaseStatusBox" HorizontalAlignment="Stretch"/></StackPanel>
-                  <StackPanel Grid.Column="2"><TextBlock Classes="label" Text="標籤（逗號分隔）"/><TextBox x:Name="CaseTagsBox" Classes="field" Watermark="smoke,login"/></StackPanel>
-                </Grid>
-                <Grid ColumnDefinitions="*,*">
-                  <StackPanel Grid.Column="0" Margin="0,0,8,0"><TextBlock Classes="label" Text="Space（公用 Domain）"/><ComboBox x:Name="CaseSpaceCombo" HorizontalAlignment="Stretch"/></StackPanel>
-                  <StackPanel Grid.Column="1"><TextBlock Classes="label" Text="帳號組（{{USERNAME}} / {{PASSWORD}}）"/><ComboBox x:Name="CaseCredentialCombo" HorizontalAlignment="Stretch"/></StackPanel>
-                </Grid>
-                <TextBlock x:Name="CaseDomainText" FontSize="12" Foreground="#5B6B82" TextWrapping="Wrap"/>
-              </StackPanel>
+                <StackPanel Grid.Row="1" Spacing="9">
+                  <StackPanel><TextBlock Classes="label" Text="標題"/><TextBox x:Name="CaseTitleBox" Classes="field" Watermark="案例標題"/></StackPanel>
+                  <StackPanel><TextBlock Classes="label" Text="說明"/><TextBox x:Name="CaseDescBox" Classes="field" AcceptsReturn="True" Height="66" TextWrapping="Wrap" Watermark="案例說明"/></StackPanel>
+                  <Grid ColumnDefinitions="*,*">
+                    <StackPanel Grid.Column="0" Margin="0,0,8,0"><TextBlock Classes="label" Text="優先級"/><ComboBox x:Name="CasePriorityBox" HorizontalAlignment="Stretch"/></StackPanel>
+                    <StackPanel Grid.Column="1"><TextBlock Classes="label" Text="狀態"/><ComboBox x:Name="CaseStatusBox" HorizontalAlignment="Stretch"/></StackPanel>
+                  </Grid>
+                  <StackPanel><TextBlock Classes="label" Text="標籤（逗號分隔）"/><TextBox x:Name="CaseTagsBox" Classes="field" Watermark="smoke,login"/></StackPanel>
+                  <StackPanel><TextBlock Classes="label" Text="Space（環境 / 公用 Domain）"/><ComboBox x:Name="CaseSpaceCombo" HorizontalAlignment="Stretch"/></StackPanel>
+                  <StackPanel><TextBlock Classes="label" Text="帳號組（{{USERNAME}} / {{PASSWORD}}）"/><ComboBox x:Name="CaseCredentialCombo" HorizontalAlignment="Stretch"/></StackPanel>
+                  <TextBlock x:Name="CaseDomainText" FontSize="12" Foreground="#5B6B82" TextWrapping="Wrap"/>
+                </StackPanel>
+              </Grid>
             </Border>
 
             <!-- 腳本編輯 -->
-            <Border Background="White" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="10" Padding="14">
-              <StackPanel Spacing="10">
-                <Grid ColumnDefinitions="2*,Auto,Auto,Auto">
+            <Border Grid.Column="1" Background="White" BorderBrush="#D7E0EC" BorderThickness="1" CornerRadius="12" Padding="14">
+              <Grid RowDefinitions="Auto,Auto,Auto,*">
+                <Grid Grid.Row="0" ColumnDefinitions="2*,Auto,Auto,Auto" Margin="0,0,0,9">
                   <ComboBox x:Name="ScriptCombo" HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
-                  <Button x:Name="AddScriptButton" Grid.Column="1" Content="＋ 新增腳本" CornerRadius="6" Padding="12,7" Margin="8,0,0,0"/>
-                  <Button x:Name="DeleteScriptButton" Grid.Column="2" Content="刪除腳本" Foreground="#B91C1C" CornerRadius="6" Padding="12,7" Margin="8,0,0,0"/>
-                  <Button x:Name="SaveScriptButton" Grid.Column="3" Content="儲存腳本" Background="#0F766E" Foreground="White" CornerRadius="6" Padding="14,7" FontWeight="Bold" Margin="8,0,0,0"/>
+                  <Button x:Name="AddScriptButton" Grid.Column="1" Content="＋ 新增腳本" CornerRadius="7" Padding="12,7" Margin="8,0,0,0"/>
+                  <Button x:Name="DeleteScriptButton" Grid.Column="2" Content="刪除" Foreground="#B91C1C" CornerRadius="7" Padding="11,7" Margin="8,0,0,0"/>
+                  <Button x:Name="SaveScriptButton" Grid.Column="3" Content="儲存腳本" Background="#0F766E" Foreground="White" CornerRadius="7" Padding="13,7" FontWeight="Bold" Margin="8,0,0,0"/>
                 </Grid>
-                <Grid ColumnDefinitions="2*,*,*">
+                <Grid Grid.Row="1" ColumnDefinitions="2*,*,*" Margin="0,0,0,9">
                   <StackPanel Grid.Column="0" Margin="0,0,8,0"><TextBlock Classes="label" Text="腳本名稱"/><TextBox x:Name="ScriptNameBox" Classes="field" Watermark="腳本名稱"/></StackPanel>
                   <StackPanel Grid.Column="1" Margin="0,0,8,0"><TextBlock Classes="label" Text="類型"/><ComboBox x:Name="ScriptTypeBox" HorizontalAlignment="Stretch"/></StackPanel>
                   <StackPanel Grid.Column="2"><TextBlock Classes="label" Text="版本備註"/><TextBox x:Name="ScriptVersionBox" Classes="field" Watermark="v1"/></StackPanel>
                 </Grid>
-                <StackPanel Orientation="Horizontal" Spacing="8">
+                <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" Margin="0,0,0,9">
                   <TextBlock Text="插入變數：" FontSize="12" Foreground="#5B6B82" VerticalAlignment="Center"/>
-                  <Button x:Name="InsertDomainButton" Content="{}{{DOMAIN}}" CornerRadius="6" Padding="10,5" FontSize="12"/>
-                  <Button x:Name="InsertBaseUrlButton" Content="{}{{BASE_URL}}" CornerRadius="6" Padding="10,5" FontSize="12"/>
-                  <Button x:Name="InsertUsernameButton" Content="{}{{USERNAME}}" CornerRadius="6" Padding="10,5" FontSize="12"/>
-                  <Button x:Name="InsertPasswordButton" Content="{}{{PASSWORD}}" CornerRadius="6" Padding="10,5" FontSize="12"/>
+                  <Button x:Name="InsertDomainButton" Content="{}{{DOMAIN}}" CornerRadius="7" Padding="10,5" FontSize="12"/>
+                  <Button x:Name="InsertBaseUrlButton" Content="{}{{BASE_URL}}" CornerRadius="7" Padding="10,5" FontSize="12"/>
+                  <Button x:Name="InsertUsernameButton" Content="{}{{USERNAME}}" CornerRadius="7" Padding="10,5" FontSize="12"/>
+                  <Button x:Name="InsertPasswordButton" Content="{}{{PASSWORD}}" CornerRadius="7" Padding="10,5" FontSize="12"/>
                 </StackPanel>
-                <StackPanel>
-                  <TextBlock Classes="label" Text="腳本內容（cli：每行一條指令，# 為註解；可用 {{DOMAIN}}、{{USERNAME}}、{{PASSWORD}}）"/>
-                  <TextBox x:Name="ScriptBox" AcceptsReturn="True" TextWrapping="NoWrap" Height="190"
-                           FontFamily="Noto Sans Mono CJK TC, Consolas, monospace" FontSize="14"
-                           Background="#FBFCFE" Foreground="#172033" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="8" Padding="12"/>
+                <TextBox x:Name="ScriptBox" Grid.Row="3" AcceptsReturn="True" TextWrapping="NoWrap"
+                         FontFamily="Noto Sans Mono CJK TC, Consolas, monospace" FontSize="14"
+                         Background="#FBFCFE" Foreground="#172033" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="9" Padding="12"
+                         Watermark="每行一條 playwright-cli 指令，# 為註解；可用 {{DOMAIN}}、{{USERNAME}}、{{PASSWORD}}"/>
+              </Grid>
+            </Border>
+          </Grid>
+
+          <!-- 下方頁簽：輸出 / 錄製 / 工作階段變數 -->
+          <TabControl Grid.Row="2" Margin="0,8,0,0">
+            <TabItem Header="執行輸出">
+              <Grid RowDefinitions="Auto,*">
+                <TextBlock x:Name="RunState" Grid.Row="0" Text="尚未執行" FontSize="12" Foreground="#5B6B82" Margin="2,4,0,6"/>
+                <TextBox x:Name="OutputBox" Grid.Row="1" Classes="output" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                         Text="按下「執行腳本」後，每條指令的結果會逐行顯示在這裡，並寫入執行歷史。"/>
+              </Grid>
+            </TabItem>
+            <TabItem Header="錄製">
+              <Border Background="White" BorderBrush="#D7E0EC" BorderThickness="1" CornerRadius="12" Padding="14" Margin="0,6,0,0">
+                <StackPanel Spacing="10">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="錄製產生 playwright-cli 指令" FontSize="14" FontWeight="Bold" Foreground="#172033" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="RecordState" Grid.Column="1" Text="尚未錄製" FontSize="13" Foreground="#5B6B82" VerticalAlignment="Center"/>
+                  </Grid>
+                  <Grid ColumnDefinitions="*,Auto,Auto">
+                    <TextBox x:Name="RecordUrlBox" Classes="field" Text="https://example.com" Watermark="起始 URL"/>
+                    <Button x:Name="StartRecordButton" Grid.Column="1" Content="● 開始錄製" Background="#DC2626" Foreground="White" CornerRadius="7" Padding="14,8" FontWeight="Bold" Margin="10,0,0,0"/>
+                    <Button x:Name="StopRecordButton" Grid.Column="2" Content="■ 停止錄製" Background="#374151" Foreground="White" CornerRadius="7" Padding="14,8" FontWeight="Bold" Margin="8,0,0,0" IsEnabled="False"/>
+                  </Grid>
+                  <TextBlock Text="開始錄製會開啟瀏覽器，操作後按停止，指令會填入上方腳本編輯區；密碼/token 會自動遮罩為 {{PASSWORD}} / {{SECRET}}。" FontSize="12" Foreground="#5B6B82" TextWrapping="Wrap"/>
                 </StackPanel>
-              </StackPanel>
-            </Border>
+              </Border>
+            </TabItem>
+            <TabItem Header="工作階段變數">
+              <Border Background="#FFFBEB" BorderBrush="#FDE68A" BorderThickness="1" CornerRadius="12" Padding="14" Margin="0,6,0,0">
+                <StackPanel Spacing="10">
+                  <TextBlock Text="只存在記憶體，不會存入 SQLite（未選帳號組時可用）" FontSize="13" FontWeight="Bold" Foreground="#92400E"/>
+                  <Grid ColumnDefinitions="*,*">
+                    <StackPanel Grid.Column="0" Margin="0,0,8,0"><TextBlock Classes="label" Text="{}{{PASSWORD}}"/><TextBox x:Name="PasswordBox" Classes="field" PasswordChar="•" Watermark="執行時填入測試密碼"/></StackPanel>
+                    <StackPanel Grid.Column="1"><TextBlock Classes="label" Text="{}{{SECRET}}"/><TextBox x:Name="SecretBox" Classes="field" PasswordChar="•" Watermark="token / OTP 等"/></StackPanel>
+                  </Grid>
+                </StackPanel>
+              </Border>
+            </TabItem>
+          </TabControl>
+        </Grid>
 
-            <!-- 錄製 -->
-            <Border Background="White" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="10" Padding="14">
-              <StackPanel Spacing="10">
-                <Grid ColumnDefinitions="*,Auto">
-                  <TextBlock Text="錄製產生 playwright-cli 指令" FontSize="14" FontWeight="Bold" Foreground="#172033" VerticalAlignment="Center"/>
-                  <TextBlock x:Name="RecordState" Grid.Column="1" Text="尚未錄製" FontSize="13" Foreground="#5B6B82" VerticalAlignment="Center"/>
+        <!-- 頁面 1：Spaces 設定 -->
+        <Grid x:Name="PageSpaces" RowDefinitions="Auto,*" IsVisible="False">
+          <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+            <StackPanel Spacing="2">
+              <TextBlock Text="Spaces 設定" FontSize="21" FontWeight="Bold" Foreground="#172033"/>
+              <TextBlock x:Name="SpaceMessageText" FontSize="12" Foreground="#5B6B82" TextWrapping="Wrap"
+                         Text="Space 是環境設定：公用 Domain + 多組帳號密碼，案例選擇後以變數使用。"/>
+            </StackPanel>
+            <Button x:Name="AddSpaceButton" Grid.Column="1" Content="＋ 新增 Space" Background="#F97316" Foreground="White" CornerRadius="8" Padding="14,9" FontWeight="Bold" VerticalAlignment="Center"/>
+          </Grid>
+          <Grid Grid.Row="1" ColumnDefinitions="296,*">
+            <ListBox x:Name="SpaceList" Grid.Column="0" Background="Transparent" BorderThickness="0" Margin="0,0,12,0">
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <Border Background="White" BorderBrush="#D7E0EC" BorderThickness="1" CornerRadius="11" Padding="13" Margin="0,0,0,9">
+                    <StackPanel Spacing="5">
+                      <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="Bold" Foreground="#172033" TextWrapping="Wrap"/>
+                      <TextBlock Text="{Binding Meta}" FontSize="12" Foreground="#5B6B82" TextWrapping="Wrap"/>
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <Grid Grid.Column="1" RowDefinitions="Auto,*">
+              <Border Grid.Row="0" Background="White" BorderBrush="#D7E0EC" BorderThickness="1" CornerRadius="12" Padding="14" Margin="0,0,0,12">
+                <StackPanel Spacing="9">
+                  <Grid ColumnDefinitions="*,Auto,Auto">
+                    <TextBlock Text="Space 環境" FontSize="15" FontWeight="Bold" Foreground="#172033" VerticalAlignment="Center"/>
+                    <Button x:Name="DeleteSpaceButton" Grid.Column="1" Content="刪除 Space" Foreground="#B91C1C" CornerRadius="7" Padding="12,7" Margin="0,0,8,0"/>
+                    <Button x:Name="SaveSpaceButton" Grid.Column="2" Content="儲存 Space" Background="#0F766E" Foreground="White" CornerRadius="7" Padding="13,7" FontWeight="Bold"/>
+                  </Grid>
+                  <Grid ColumnDefinitions="*,*">
+                    <StackPanel Grid.Column="0" Margin="0,0,8,0"><TextBlock Classes="label" Text="名稱"/><TextBox x:Name="SpaceNameBox" Classes="field" Watermark="例如：正式環境 / 測試環境"/></StackPanel>
+                    <StackPanel Grid.Column="1"><TextBlock Classes="label" Text="公用 Domain（{{DOMAIN}} / {{BASE_URL}}）"/><TextBox x:Name="SpaceDomainBox" Classes="field" Watermark="https://example.com"/></StackPanel>
+                  </Grid>
+                  <StackPanel><TextBlock Classes="label" Text="說明"/><TextBox x:Name="SpaceDescBox" Classes="field" AcceptsReturn="True" Height="44" TextWrapping="Wrap"/></StackPanel>
+                </StackPanel>
+              </Border>
+              <Border Grid.Row="1" Background="White" BorderBrush="#D7E0EC" BorderThickness="1" CornerRadius="12" Padding="14">
+                <Grid RowDefinitions="Auto,*">
+                  <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+                    <TextBlock Text="帳號密碼組（密碼加密儲存，永遠遮罩顯示）" FontSize="15" FontWeight="Bold" Foreground="#172033" VerticalAlignment="Center"/>
+                    <Button x:Name="AddCredentialButton" Grid.Column="1" Content="＋ 新增帳號組" CornerRadius="7" Padding="12,7"/>
+                  </Grid>
+                  <Grid Grid.Row="1" ColumnDefinitions="280,*">
+                    <ListBox x:Name="CredentialList" Grid.Column="0" Background="Transparent" BorderThickness="0" Margin="0,0,12,0">
+                      <ListBox.ItemTemplate>
+                        <DataTemplate>
+                          <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,9">
+                            <StackPanel Spacing="4">
+                              <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="Bold" Foreground="#172033"/>
+                              <TextBlock Text="{Binding Meta}" FontSize="12" Foreground="#5B6B82"/>
+                            </StackPanel>
+                          </Border>
+                        </DataTemplate>
+                      </ListBox.ItemTemplate>
+                    </ListBox>
+                    <StackPanel Grid.Column="1" Spacing="9">
+                      <StackPanel><TextBlock Classes="label" Text="名稱（label，如：管理員 / 一般使用者）"/><TextBox x:Name="CredentialLabelBox" Classes="field"/></StackPanel>
+                      <StackPanel><TextBlock Classes="label" Text="帳號（{{USERNAME}}）"/><TextBox x:Name="CredentialUsernameBox" Classes="field"/></StackPanel>
+                      <StackPanel>
+                        <TextBlock Classes="label" Text="密碼（{{PASSWORD}}，加密存入 SQLite）"/>
+                        <Grid ColumnDefinitions="*,Auto">
+                          <TextBox x:Name="CredentialPasswordBox" Classes="field" PasswordChar="•"/>
+                          <CheckBox x:Name="ShowCredentialPasswordCheck" Grid.Column="1" Content="顯示" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                        </Grid>
+                      </StackPanel>
+                      <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                        <Button x:Name="DeleteCredentialButton" Content="刪除帳號組" Foreground="#B91C1C" CornerRadius="7" Padding="12,7"/>
+                        <Button x:Name="SaveCredentialButton" Content="儲存帳號組" Background="#0F766E" Foreground="White" CornerRadius="7" Padding="13,7" FontWeight="Bold"/>
+                      </StackPanel>
+                    </StackPanel>
+                  </Grid>
                 </Grid>
-                <Grid ColumnDefinitions="*,Auto,Auto">
-                  <TextBox x:Name="RecordUrlBox" Classes="field" Text="https://example.com" Watermark="起始 URL"/>
-                  <Button x:Name="StartRecordButton" Grid.Column="1" Content="● 開始錄製" Background="#DC2626" Foreground="White" CornerRadius="6" Padding="14,8" FontWeight="Bold" Margin="10,0,0,0"/>
-                  <Button x:Name="StopRecordButton" Grid.Column="2" Content="■ 停止錄製" Background="#374151" Foreground="White" CornerRadius="6" Padding="14,8" FontWeight="Bold" Margin="8,0,0,0" IsEnabled="False"/>
-                </Grid>
-                <TextBlock Text="開始錄製會開啟瀏覽器，操作後按停止，指令會填入上方腳本編輯區；密碼/token 會自動遮罩為 {{PASSWORD}} / {{SECRET}}。" FontSize="12" Foreground="#5B6B82" TextWrapping="Wrap"/>
-              </StackPanel>
-            </Border>
-
-            <!-- 工作階段變數 -->
-            <Border Background="#FFFBEB" BorderBrush="#FDE68A" BorderThickness="1" CornerRadius="10" Padding="14">
-              <StackPanel Spacing="10">
-                <TextBlock Text="工作階段變數（只存在記憶體，不會存入 SQLite）" FontSize="14" FontWeight="Bold" Foreground="#92400E"/>
-                <Grid ColumnDefinitions="*,*">
-                  <StackPanel Grid.Column="0" Margin="0,0,8,0"><TextBlock Classes="label" Text="{}{{PASSWORD}}"/><TextBox x:Name="PasswordBox" Classes="field" PasswordChar="•" Watermark="執行時填入測試密碼"/></StackPanel>
-                  <StackPanel Grid.Column="1"><TextBlock Classes="label" Text="{}{{SECRET}}"/><TextBox x:Name="SecretBox" Classes="field" PasswordChar="•" Watermark="token / OTP 等"/></StackPanel>
-                </Grid>
-              </StackPanel>
-            </Border>
-
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="執行輸出" FontSize="14" FontWeight="Bold" Foreground="#374151"/>
-              <TextBlock x:Name="RunState" Grid.Column="1" Text="尚未執行" FontSize="13" Foreground="#5B6B82"/>
+              </Border>
             </Grid>
-            <TextBox x:Name="OutputBox" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" Height="210"
-                     FontFamily="Noto Sans Mono CJK TC, Consolas, monospace" FontSize="13"
-                     Background="#101827" Foreground="#D1FAE5" BorderThickness="0" CornerRadius="10" Padding="14"
-                     Text="按下「執行腳本」後，每條指令的結果會逐行顯示在這裡，並寫入執行歷史。"/>
-          </StackPanel>
-        </ScrollViewer>
-      </TabItem>
+          </Grid>
+        </Grid>
 
-
-      <TabItem Header="Spaces 與批量測試">
-        <ScrollViewer>
-          <StackPanel Spacing="14" Margin="4,10,10,10">
-            <Grid ColumnDefinitions="*,Auto">
-              <StackPanel Spacing="3">
-                <TextBlock Text="Spaces" FontSize="20" FontWeight="Bold" Foreground="#172033"/>
-                <TextBlock x:Name="SpaceMessageText" FontSize="13" Foreground="#5B6B82" TextWrapping="Wrap"/>
-              </StackPanel>
-              <Button x:Name="AddSpaceButton" Grid.Column="1" Content="＋ 新增 Space" Background="#F97316" Foreground="White" CornerRadius="6" Padding="14,8" FontWeight="Bold" VerticalAlignment="Top"/>
+        <!-- 頁面 2：批量測試 -->
+        <Grid x:Name="PageBatch" RowDefinitions="Auto,Auto,*,Auto" IsVisible="False">
+          <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto" Margin="0,0,0,10">
+            <StackPanel Spacing="2">
+              <TextBlock Text="批量測試" FontSize="21" FontWeight="Bold" Foreground="#172033"/>
+              <TextBlock x:Name="BatchSummaryText" FontSize="12" Foreground="#5B6B82" TextWrapping="Wrap"/>
+            </StackPanel>
+            <Button x:Name="CancelBatchButton" Grid.Column="1" Content="取消批量" CornerRadius="8" Padding="13,9" FontWeight="Bold" IsEnabled="False" Margin="0,0,8,0" VerticalAlignment="Center"/>
+            <Button x:Name="RunBatchButton" Grid.Column="2" Content="▶ 批量測試" Background="#2563EB" Foreground="White" CornerRadius="8" Padding="17,10" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,8,0"/>
+            <Button x:Name="RegenerateReportButton" Grid.Column="3" Content="重新產生 PDF" CornerRadius="8" Padding="13,9" VerticalAlignment="Center"/>
+          </Grid>
+          <Border Grid.Row="1" Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="12" Padding="14" Margin="0,0,0,12">
+            <Grid ColumnDefinitions="*,*,*,*">
+              <StackPanel Grid.Column="0" Margin="0,0,8,0"><TextBlock Classes="label" Text="Space（環境）"/><ComboBox x:Name="BatchSpaceCombo" HorizontalAlignment="Stretch"/></StackPanel>
+              <StackPanel Grid.Column="1" Margin="0,0,8,0"><TextBlock Classes="label" Text="案例狀態篩選"/><ComboBox x:Name="BatchStatusFilter" HorizontalAlignment="Stretch"/></StackPanel>
+              <StackPanel Grid.Column="2" Margin="0,0,8,0"><TextBlock Classes="label" Text="優先級篩選"/><ComboBox x:Name="BatchPriorityFilter" HorizontalAlignment="Stretch"/></StackPanel>
+              <StackPanel Grid.Column="3"><TextBlock Classes="label" Text="標籤篩選（空白=全部）"/><TextBox x:Name="BatchTagBox" Classes="field" Watermark="smoke"/></StackPanel>
             </Grid>
-            <Grid ColumnDefinitions="320,*">
-              <ListBox x:Name="SpaceList" Grid.Column="0" Background="Transparent" BorderThickness="0" Margin="0,0,12,0" MaxHeight="300">
+          </Border>
+          <Border Grid.Row="2" Background="White" BorderBrush="#D7E0EC" BorderThickness="1" CornerRadius="12" Padding="14">
+            <Grid RowDefinitions="Auto,*">
+              <TextBlock Grid.Row="0" Text="勾選要執行的案例（依序執行全部腳本）" FontSize="14" FontWeight="Bold" Foreground="#172033" Margin="0,0,0,10"/>
+              <ListBox x:Name="BatchCaseList" Grid.Row="1" Background="Transparent" BorderThickness="0">
                 <ListBox.ItemTemplate>
                   <DataTemplate>
-                    <Border Background="White" CornerRadius="10" Padding="13" Margin="0,0,0,10">
-                      <StackPanel Spacing="5">
-                        <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="Bold" Foreground="#172033" TextWrapping="Wrap"/>
-                        <TextBlock Text="{Binding Meta}" FontSize="12" Foreground="#5B6B82" TextWrapping="Wrap"/>
-                      </StackPanel>
+                    <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="9" Padding="10" Margin="0,0,0,7">
+                      <Grid ColumnDefinitions="Auto,*">
+                        <CheckBox IsChecked="{Binding IsSelected}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <StackPanel Grid.Column="1" Spacing="2">
+                          <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="Bold" Foreground="#172033"/>
+                          <TextBlock Text="{Binding Meta}" FontSize="12" Foreground="#5B6B82"/>
+                        </StackPanel>
+                      </Grid>
                     </Border>
                   </DataTemplate>
                 </ListBox.ItemTemplate>
               </ListBox>
-              <Border Grid.Column="1" Background="White" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="10" Padding="14">
-                <StackPanel Spacing="10">
-                  <Grid ColumnDefinitions="*,Auto,Auto">
-                    <TextBlock Text="Space 設定" FontSize="15" FontWeight="Bold" Foreground="#172033" VerticalAlignment="Center"/>
-                    <Button x:Name="DeleteSpaceButton" Grid.Column="1" Content="刪除 Space" Foreground="#B91C1C" CornerRadius="6" Padding="12,7" Margin="0,0,8,0"/>
-                    <Button x:Name="SaveSpaceButton" Grid.Column="2" Content="儲存 Space" Background="#0F766E" Foreground="White" CornerRadius="6" Padding="14,7" FontWeight="Bold"/>
-                  </Grid>
-                  <StackPanel><TextBlock Classes="label" Text="名稱"/><TextBox x:Name="SpaceNameBox" Classes="field" Watermark="例如：正式環境 / 測試環境"/></StackPanel>
-                  <StackPanel><TextBlock Classes="label" Text="公用 Domain（{{DOMAIN}} / {{BASE_URL}}）"/><TextBox x:Name="SpaceDomainBox" Classes="field" Watermark="https://example.com"/></StackPanel>
-                  <StackPanel><TextBlock Classes="label" Text="說明"/><TextBox x:Name="SpaceDescBox" Classes="field" AcceptsReturn="True" Height="52" TextWrapping="Wrap"/></StackPanel>
-                </StackPanel>
-              </Border>
             </Grid>
+          </Border>
+          <Border Grid.Row="3" Background="White" BorderBrush="#D7E0EC" BorderThickness="1" CornerRadius="12" Padding="14" Margin="0,12,0,0">
+            <StackPanel Spacing="8">
+              <TextBlock x:Name="BatchProgressText" Text="尚未執行批量測試" FontSize="13" Foreground="#374151" TextWrapping="Wrap"/>
+              <Grid ColumnDefinitions="*,Auto,Auto">
+                <TextBlock x:Name="ReportPathText" FontSize="12" Foreground="#5B6B82" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                <Button x:Name="OpenReportButton" Grid.Column="1" Content="開啟報告" CornerRadius="7" Padding="12,7" Margin="8,0,0,0" IsEnabled="False"/>
+                <Button x:Name="OpenReportFolderButton" Grid.Column="2" Content="開啟資料夾" CornerRadius="7" Padding="12,7" Margin="8,0,0,0"/>
+              </Grid>
+            </StackPanel>
+          </Border>
+        </Grid>
 
-            <Border Background="White" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="10" Padding="14">
-              <StackPanel Spacing="10">
-                <Grid ColumnDefinitions="*,Auto">
-                  <TextBlock Text="帳號密碼組（密碼加密儲存，永遠遮罩顯示）" FontSize="15" FontWeight="Bold" Foreground="#172033" VerticalAlignment="Center"/>
-                  <Button x:Name="AddCredentialButton" Grid.Column="1" Content="＋ 新增帳號組" CornerRadius="6" Padding="12,7"/>
-                </Grid>
-                <Grid ColumnDefinitions="320,*">
-                  <ListBox x:Name="CredentialList" Grid.Column="0" Background="Transparent" BorderThickness="0" Margin="0,0,12,0" MaxHeight="240">
-                    <ListBox.ItemTemplate>
-                      <DataTemplate>
-                        <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,9">
-                          <StackPanel Spacing="4">
-                            <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="Bold" Foreground="#172033"/>
-                            <TextBlock Text="{Binding Meta}" FontSize="12" Foreground="#5B6B82"/>
-                          </StackPanel>
-                        </Border>
-                      </DataTemplate>
-                    </ListBox.ItemTemplate>
-                  </ListBox>
-                  <StackPanel Grid.Column="1" Spacing="10">
-                    <StackPanel><TextBlock Classes="label" Text="名稱（label，如：管理員 / 一般使用者）"/><TextBox x:Name="CredentialLabelBox" Classes="field"/></StackPanel>
-                    <StackPanel><TextBlock Classes="label" Text="帳號（{{USERNAME}}）"/><TextBox x:Name="CredentialUsernameBox" Classes="field"/></StackPanel>
-                    <StackPanel>
-                      <TextBlock Classes="label" Text="密碼（{{PASSWORD}}，加密存入 SQLite）"/>
-                      <Grid ColumnDefinitions="*,Auto">
-                        <TextBox x:Name="CredentialPasswordBox" Classes="field" PasswordChar="•"/>
-                        <CheckBox x:Name="ShowCredentialPasswordCheck" Grid.Column="1" Content="顯示" Margin="10,0,0,0" VerticalAlignment="Center"/>
-                      </Grid>
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-                      <Button x:Name="DeleteCredentialButton" Content="刪除帳號組" Foreground="#B91C1C" CornerRadius="6" Padding="12,7"/>
-                      <Button x:Name="SaveCredentialButton" Content="儲存帳號組" Background="#0F766E" Foreground="White" CornerRadius="6" Padding="14,7" FontWeight="Bold"/>
-                    </StackPanel>
-                  </StackPanel>
-                </Grid>
-              </StackPanel>
-            </Border>
-
-            <Border Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="10" Padding="14">
-              <StackPanel Spacing="10">
-                <Grid ColumnDefinitions="*,Auto,Auto,Auto">
-                  <StackPanel Spacing="3">
-                    <TextBlock Text="批量測試（依序執行此 Space 的案例全部腳本）" FontSize="15" FontWeight="Bold" Foreground="#172033"/>
-                    <TextBlock x:Name="BatchSummaryText" FontSize="13" Foreground="#5B6B82" TextWrapping="Wrap"/>
-                  </StackPanel>
-                  <Button x:Name="CancelBatchButton" Grid.Column="1" Content="取消批量" CornerRadius="6" Padding="12,8" FontWeight="Bold" IsEnabled="False" Margin="0,0,8,0" VerticalAlignment="Top"/>
-                  <Button x:Name="RunBatchButton" Grid.Column="2" Content="▶ 批量測試" Background="#2563EB" Foreground="White" CornerRadius="6" Padding="16,9" FontWeight="Bold" VerticalAlignment="Top" Margin="0,0,8,0"/>
-                  <Button x:Name="RegenerateReportButton" Grid.Column="3" Content="重新產生 PDF" CornerRadius="6" Padding="12,8" VerticalAlignment="Top"/>
-                </Grid>
-                <Grid ColumnDefinitions="*,*,*">
-                  <StackPanel Grid.Column="0" Margin="0,0,8,0"><TextBlock Classes="label" Text="案例狀態篩選"/><ComboBox x:Name="BatchStatusFilter" HorizontalAlignment="Stretch"/></StackPanel>
-                  <StackPanel Grid.Column="1" Margin="0,0,8,0"><TextBlock Classes="label" Text="優先級篩選"/><ComboBox x:Name="BatchPriorityFilter" HorizontalAlignment="Stretch"/></StackPanel>
-                  <StackPanel Grid.Column="2"><TextBlock Classes="label" Text="標籤篩選（空白=全部）"/><TextBox x:Name="BatchTagBox" Classes="field" Watermark="smoke"/></StackPanel>
-                </Grid>
-                <ListBox x:Name="BatchCaseList" Background="Transparent" BorderThickness="0" MaxHeight="260">
-                  <ListBox.ItemTemplate>
-                    <DataTemplate>
-                      <Border Background="White" CornerRadius="8" Padding="10" Margin="0,0,0,7">
-                        <Grid ColumnDefinitions="Auto,*">
-                          <CheckBox IsChecked="{Binding IsSelected}" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                          <StackPanel Grid.Column="1" Spacing="2">
-                            <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="Bold" Foreground="#172033"/>
-                            <TextBlock Text="{Binding Meta}" FontSize="12" Foreground="#5B6B82"/>
-                          </StackPanel>
-                        </Grid>
-                      </Border>
-                    </DataTemplate>
-                  </ListBox.ItemTemplate>
-                </ListBox>
-                <TextBlock x:Name="BatchProgressText" Text="尚未執行批量測試" FontSize="13" Foreground="#374151" TextWrapping="Wrap"/>
-                <Grid ColumnDefinitions="*,Auto,Auto">
-                  <TextBlock x:Name="ReportPathText" FontSize="12" Foreground="#5B6B82" TextWrapping="Wrap" VerticalAlignment="Center"/>
-                  <Button x:Name="OpenReportButton" Grid.Column="1" Content="開啟報告" CornerRadius="6" Padding="12,7" Margin="8,0,0,0" IsEnabled="False"/>
-                  <Button x:Name="OpenReportFolderButton" Grid.Column="2" Content="開啟資料夾" CornerRadius="6" Padding="12,7" Margin="8,0,0,0"/>
-                </Grid>
-              </StackPanel>
-            </Border>
+        <!-- 頁面 3：分享與同步 -->
+        <Grid x:Name="PageShare" RowDefinitions="Auto,*,168" IsVisible="False">
+          <StackPanel Grid.Row="0" Spacing="2" Margin="0,0,0,10">
+            <TextBlock Text="分享與同步" FontSize="21" FontWeight="Bold" Foreground="#172033"/>
+            <TextBlock Text="匯出永遠不含密碼明文；帳號組只匯出 label / username，匯入後需各自填寫密碼。單檔 JSON 與資料夾格式都可用。" FontSize="12" Foreground="#5B6B82" TextWrapping="Wrap"/>
           </StackPanel>
-        </ScrollViewer>
-      </TabItem>
-
-
-      <TabItem Header="分享與 Git 同步">
-        <ScrollViewer>
-          <StackPanel Spacing="14" Margin="4,10,10,10">
-            <TextBlock Text="案例分享" FontSize="20" FontWeight="Bold" Foreground="#172033"/>
-            <TextBlock Text="匯出永遠不含密碼明文；帳號組只匯出 label / username，匯入後需各自填寫密碼。單檔 JSON 與資料夾格式都可用。" FontSize="13" Foreground="#5B6B82" TextWrapping="Wrap"/>
-            <Border Background="White" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="10" Padding="14">
-              <StackPanel Spacing="10">
+          <Grid Grid.Row="1" ColumnDefinitions="*,*">
+            <Border Grid.Column="0" Background="White" BorderBrush="#D7E0EC" BorderThickness="1" CornerRadius="12" Padding="14" Margin="0,0,12,0">
+              <StackPanel Spacing="11">
                 <TextBlock Text="檔案匯入 / 匯出" FontSize="15" FontWeight="Bold" Foreground="#172033"/>
-                <Grid ColumnDefinitions="*,*">
-                  <StackPanel Grid.Column="0" Margin="0,0,8,0"><TextBlock Classes="label" Text="匯入衝突策略"/><ComboBox x:Name="ImportStrategyCombo" HorizontalAlignment="Stretch"/></StackPanel>
-                  <StackPanel Grid.Column="1"><TextBlock Classes="label" Text="說明"/><TextBlock Text="覆蓋：同案例更新；略過：保留本機；另存新案例：建立副本" FontSize="12" Foreground="#5B6B82" TextWrapping="Wrap"/></StackPanel>
+                <StackPanel><TextBlock Classes="label" Text="匯入衝突策略"/><ComboBox x:Name="ImportStrategyCombo" HorizontalAlignment="Stretch"/></StackPanel>
+                <TextBlock Text="覆蓋：同案例更新；略過：保留本機；另存新案例：建立副本" FontSize="12" Foreground="#5B6B82" TextWrapping="Wrap"/>
+                <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto">
+                  <Button x:Name="ExportFolderButton" Grid.Row="0" Grid.Column="0" Content="匯出到資料夾" CornerRadius="8" Padding="14,10" FontWeight="Bold" Margin="0,0,6,8"/>
+                  <Button x:Name="ImportFolderButton" Grid.Row="0" Grid.Column="1" Content="從資料夾匯入" CornerRadius="8" Padding="14,10" FontWeight="Bold" Margin="6,0,0,8"/>
+                  <Button x:Name="ExportJsonButton2" Grid.Row="1" Grid.Column="0" Content="匯出 JSON" CornerRadius="8" Padding="14,10" Margin="0,0,6,0"/>
+                  <Button x:Name="ImportJsonButton2" Grid.Row="1" Grid.Column="1" Content="匯入 JSON" CornerRadius="8" Padding="14,10" Margin="6,0,0,0"/>
                 </Grid>
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Button x:Name="ExportFolderButton" Content="匯出到資料夾" CornerRadius="6" Padding="14,8" FontWeight="Bold"/>
-                  <Button x:Name="ImportFolderButton" Content="從資料夾匯入" CornerRadius="6" Padding="14,8" FontWeight="Bold"/>
-                  <Button x:Name="ExportJsonButton2" Content="匯出 JSON" CornerRadius="6" Padding="14,8"/>
-                  <Button x:Name="ImportJsonButton2" Content="匯入 JSON" CornerRadius="6" Padding="14,8"/>
-                </StackPanel>
+                <TextBlock Text="資料夾格式適合放入共用 git repository，案例與腳本以檔案形式分享給不同測試人員。" FontSize="12" Foreground="#5B6B82" TextWrapping="Wrap"/>
               </StackPanel>
             </Border>
-            <Border Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="10" Padding="14">
-              <StackPanel Spacing="10">
+            <Border Grid.Column="1" Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="12" Padding="14">
+              <StackPanel Spacing="9">
                 <Grid ColumnDefinitions="*,Auto">
-                  <TextBlock Text="共用 Git Repository（GitHub / GitLab / 自架 Git）" FontSize="15" FontWeight="Bold" Foreground="#172033" VerticalAlignment="Center"/>
+                  <TextBlock Text="共用 Git Repository" FontSize="15" FontWeight="Bold" Foreground="#172033" VerticalAlignment="Center"/>
                   <TextBlock x:Name="GitProviderText" Grid.Column="1" Text="一般 Git" FontSize="13" FontWeight="Bold" Foreground="#2563EB" VerticalAlignment="Center"/>
                 </Grid>
-                <StackPanel><TextBlock Classes="label" Text="Repo URL（HTTPS 或 SSH；認證交給 git credential manager / SSH key，App 不存 token）"/><TextBox x:Name="GitUrlBox" Classes="field" Watermark="https://github.com/your-org/stagecase-cases.git 或 git@gitlab.example.com:team/cases.git"/></StackPanel>
+                <StackPanel><TextBlock Classes="label" Text="Repo URL（HTTPS 或 SSH；認證交給 git credential manager / SSH key，App 不存 token）"/><TextBox x:Name="GitUrlBox" Classes="field" Watermark="https://github.com/your-org/stagecase-cases.git"/></StackPanel>
                 <Grid ColumnDefinitions="2*,*">
                   <StackPanel Grid.Column="0" Margin="0,0,8,0"><TextBlock Classes="label" Text="本機 clone 路徑"/><TextBox x:Name="GitLocalPathBox" Classes="field" Watermark="C:\StageCaseCases"/></StackPanel>
                   <StackPanel Grid.Column="1"><TextBlock Classes="label" Text="Branch"/><TextBox x:Name="GitBranchBox" Classes="field" Text="main"/></StackPanel>
                 </Grid>
                 <StackPanel><TextBlock Classes="label" Text="Commit message 範本（{date} 會換成時間）"/><TextBox x:Name="GitCommitTemplateBox" Classes="field" Text="chore: update StageCase test cases {date}"/></StackPanel>
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Button x:Name="GitCloneButton" Content="Clone" CornerRadius="6" Padding="14,8" FontWeight="Bold"/>
-                  <Button x:Name="GitPullButton" Content="Pull 並匯入" CornerRadius="6" Padding="14,8" FontWeight="Bold"/>
-                  <Button x:Name="GitPushButton" Content="匯出並 Push" Background="#2563EB" Foreground="White" CornerRadius="6" Padding="14,8" FontWeight="Bold"/>
-                  <Button x:Name="GitStatusButton" Content="查看狀態" CornerRadius="6" Padding="14,8"/>
-                  <Button x:Name="SaveGitSettingsButton" Content="儲存 Git 設定" Background="#0F766E" Foreground="White" CornerRadius="6" Padding="14,8" FontWeight="Bold"/>
-                </StackPanel>
-                <TextBlock x:Name="GitStatusText" FontSize="13" Foreground="#374151" TextWrapping="Wrap"/>
+                <WrapPanel>
+                  <Button x:Name="GitCloneButton" Content="Clone" CornerRadius="7" Padding="13,8" FontWeight="Bold" Margin="0,0,8,8"/>
+                  <Button x:Name="GitPullButton" Content="Pull 並匯入" CornerRadius="7" Padding="13,8" FontWeight="Bold" Margin="0,0,8,8"/>
+                  <Button x:Name="GitPushButton" Content="匯出並 Push" Background="#2563EB" Foreground="White" CornerRadius="7" Padding="13,8" FontWeight="Bold" Margin="0,0,8,8"/>
+                  <Button x:Name="GitStatusButton" Content="查看狀態" CornerRadius="7" Padding="13,8" Margin="0,0,8,8"/>
+                  <Button x:Name="SaveGitSettingsButton" Content="儲存 Git 設定" Background="#0F766E" Foreground="White" CornerRadius="7" Padding="13,8" FontWeight="Bold" Margin="0,0,8,8"/>
+                </WrapPanel>
+                <TextBlock x:Name="GitStatusText" FontSize="12" Foreground="#374151" TextWrapping="Wrap"/>
               </StackPanel>
             </Border>
-            <TextBlock Text="同步輸出" FontSize="14" FontWeight="Bold" Foreground="#374151"/>
-            <TextBox x:Name="SyncOutputBox" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" Height="260"
-                     FontFamily="Noto Sans Mono CJK TC, Consolas, monospace" FontSize="13"
-                     Background="#101827" Foreground="#D1FAE5" BorderThickness="0" CornerRadius="10" Padding="14"
+          </Grid>
+          <Grid Grid.Row="2" RowDefinitions="Auto,*" Margin="0,10,0,0">
+            <TextBlock Grid.Row="0" Text="同步輸出" FontSize="13" FontWeight="Bold" Foreground="#374151" Margin="2,0,0,6"/>
+            <TextBox x:Name="SyncOutputBox" Grid.Row="1" Classes="output" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
                      Text="匯入/匯出與 git 指令輸出會顯示在這裡。Push 前會先列出變更檔案讓你確認，不會 force push。"/>
-          </StackPanel>
-        </ScrollViewer>
-      </TabItem>
+          </Grid>
+        </Grid>
 
-      <TabItem Header="執行歷史">
-        <Grid ColumnDefinitions="360,*" Margin="4,10,4,10">
+        <!-- 頁面 4：Agent -->
+        <Grid x:Name="PageAgent" RowDefinitions="Auto,*" IsVisible="False">
+          <StackPanel Grid.Row="0" Spacing="2" Margin="0,0,0,10">
+            <TextBlock Text="Agent" FontSize="21" FontWeight="Bold" Foreground="#172033"/>
+            <TextBlock Text="在終端機開啟 AI agent（Claude Code / Codex / Gemini 等），透過 StageCase CLI 與 skill 建置測試案例與腳本。" FontSize="12" Foreground="#5B6B82" TextWrapping="Wrap"/>
+          </StackPanel>
+          <Grid Grid.Row="1" ColumnDefinitions="*,*">
+            <Border Grid.Column="0" Background="White" BorderBrush="#D7E0EC" BorderThickness="1" CornerRadius="12" Padding="14" Margin="0,0,12,0">
+              <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto">
+                <TextBlock Grid.Row="0" Text="開啟 Agent" FontSize="15" FontWeight="Bold" Foreground="#172033" Margin="0,0,0,10"/>
+                <Grid Grid.Row="1" ColumnDefinitions="*,*" Margin="0,0,0,9">
+                  <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                    <TextBlock Classes="label" Text="Agent 啟動指令（可自訂）"/>
+                    <ComboBox x:Name="AgentCommandCombo" IsEditable="True" HorizontalAlignment="Stretch"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="1">
+                    <TextBlock Classes="label" Text="工作目錄"/>
+                    <TextBox x:Name="AgentWorkDirBox" Classes="field"/>
+                  </StackPanel>
+                </Grid>
+                <TextBlock Grid.Row="2" Classes="label" Text="任務描述（自動帶入 skill 路徑、CLI 用法與目前 Space / 案例脈絡）"/>
+                <TextBox x:Name="AgentTaskBox" Grid.Row="3" Classes="field" AcceptsReturn="True" TextWrapping="Wrap"
+                         Watermark="例如：幫我為登入功能建立測試案例，涵蓋成功登入與密碼錯誤，腳本使用 {{DOMAIN}} 與帳號變數。"/>
+                <StackPanel Grid.Row="4" Orientation="Horizontal" Spacing="8" Margin="0,10,0,0">
+                  <Button x:Name="LaunchAgentButton" Content="✦ 在終端機開啟 Agent" Background="#F97316" Foreground="White" CornerRadius="8" Padding="16,10" FontWeight="Bold"/>
+                  <Button x:Name="PreviewPromptButton" Content="預覽 Prompt" CornerRadius="8" Padding="14,10"/>
+                </StackPanel>
+                <TextBlock x:Name="AgentStatusText" Grid.Row="5" FontSize="12" Foreground="#5B6B82" TextWrapping="Wrap" Margin="0,9,0,0"/>
+              </Grid>
+            </Border>
+            <Border Grid.Column="1" Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="12" Padding="14">
+              <Grid RowDefinitions="Auto,Auto,Auto,Auto,*">
+                <TextBlock Grid.Row="0" Text="StageCase Skill" FontSize="15" FontWeight="Bold" Foreground="#172033" Margin="0,0,0,8"/>
+                <TextBlock Grid.Row="1" FontSize="12" Foreground="#5B6B82" TextWrapping="Wrap" Margin="0,0,0,10"
+                           Text="skill 教 agent 用 StageCase CLI（space / case / script 子命令、--json）操控本機 SQLite 建置案例，禁止寫入明文密碼。安裝後 agent 即可自動載入。"/>
+                <StackPanel Grid.Row="2" Margin="0,0,0,9">
+                  <TextBlock Classes="label" Text="安裝目標資料夾"/>
+                  <Grid ColumnDefinitions="*,Auto">
+                    <ComboBox x:Name="SkillTargetCombo" IsEditable="True" HorizontalAlignment="Stretch"/>
+                    <Button x:Name="BrowseSkillTargetButton" Grid.Column="1" Content="選擇資料夾…" CornerRadius="7" Padding="12,7" Margin="8,0,0,0"/>
+                  </Grid>
+                </StackPanel>
+                <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="8" Margin="0,0,0,10">
+                  <Button x:Name="InstallSkillButton" Content="安裝 Skill" Background="#0F766E" Foreground="White" CornerRadius="8" Padding="16,10" FontWeight="Bold"/>
+                  <TextBlock x:Name="SkillStatusText" FontSize="12" Foreground="#5B6B82" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                </StackPanel>
+                <TextBox x:Name="AgentPromptPreviewBox" Grid.Row="4" Classes="output" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                         Text="按「預覽 Prompt」查看將傳給 agent 的完整任務內容（以暫存檔傳遞，不拼進 shell）。"/>
+              </Grid>
+            </Border>
+          </Grid>
+        </Grid>
+
+        <!-- 頁面 5：執行歷史 -->
+        <Grid x:Name="PageHistory" ColumnDefinitions="360,*" IsVisible="False">
           <Grid Grid.Column="0" RowDefinitions="Auto,*" Margin="0,0,12,0">
             <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
-              <TextBlock Text="最近執行" FontSize="16" FontWeight="Bold" Foreground="#172033" VerticalAlignment="Center"/>
-              <Button x:Name="RefreshRunsButton" Grid.Column="1" Content="重新整理" CornerRadius="6" Padding="12,7"/>
+              <TextBlock Text="最近執行" FontSize="17" FontWeight="Bold" Foreground="#172033" VerticalAlignment="Center"/>
+              <Button x:Name="RefreshRunsButton" Grid.Column="1" Content="重新整理" CornerRadius="7" Padding="12,7"/>
             </Grid>
             <ListBox x:Name="RunList" Grid.Row="1" Background="Transparent" BorderThickness="0">
               <ListBox.ItemTemplate>
                 <DataTemplate>
-                  <Border Background="White" CornerRadius="10" Padding="12" Margin="0,0,0,9">
+                  <Border Background="White" BorderBrush="#D7E0EC" BorderThickness="1" CornerRadius="11" Padding="12" Margin="0,0,0,9">
                     <StackPanel Spacing="5">
                       <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="Bold" Foreground="#172033" TextWrapping="Wrap"/>
                       <StackPanel Orientation="Horizontal" Spacing="6">
@@ -394,38 +531,46 @@
               </ListBox.ItemTemplate>
             </ListBox>
           </Grid>
-          <TextBox x:Name="RunDetailBox" Grid.Column="1" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
-                   FontFamily="Noto Sans Mono CJK TC, Consolas, monospace" FontSize="13"
-                   Background="#101827" Foreground="#D1FAE5" BorderThickness="0" CornerRadius="10" Padding="14"
+          <TextBox x:Name="RunDetailBox" Grid.Column="1" Classes="output" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
                    Text="點選左側執行紀錄查看每步指令與輸出。"/>
         </Grid>
-      </TabItem>
 
-      <TabItem Header="設定">
-        <ScrollViewer>
-          <StackPanel Spacing="14" Margin="4,14,10,10" MaxWidth="760" HorizontalAlignment="Left">
-            <TextBlock Text="設定" FontSize="20" FontWeight="Bold" Foreground="#172033"/>
-            <StackPanel><TextBlock Classes="label" Text="playwright-cli 執行檔路徑 / 指令"/><TextBox x:Name="CliPathBox" Classes="field" Watermark="playwright-cli"/></StackPanel>
-            <TextBlock x:Name="CliDetectText" FontSize="13" Foreground="#5B6B82" TextWrapping="Wrap"/>
-            <StackPanel><TextBlock Classes="label" Text="Base URL（{{BASE_URL}}）"/><TextBox x:Name="BaseUrlBox" Classes="field" Watermark="https://example.com"/></StackPanel>
-            <StackPanel><TextBlock Classes="label" Text="工作目錄（留空為程式啟動目錄）"/><TextBox x:Name="WorkDirBox" Classes="field"/></StackPanel>
-            <StackPanel><TextBlock Classes="label" Text="每條指令逾時（秒）"/><TextBox x:Name="TimeoutBox" Classes="field" Watermark="60"/></StackPanel>
-            <StackPanel>
-              <TextBlock Classes="label" Text="環境變數（每行 KEY=VALUE）"/>
-              <TextBox x:Name="EnvBox" Classes="field" AcceptsReturn="True" Height="90" TextWrapping="NoWrap"
-                       FontFamily="Noto Sans Mono CJK TC, Consolas, monospace"/>
-            </StackPanel>
-            <Button x:Name="SaveSettingsButton" Content="儲存設定" Background="#0F766E" Foreground="White" CornerRadius="6" Padding="16,9" FontWeight="Bold" HorizontalAlignment="Left"/>
-            <Border Background="White" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="10" Padding="14">
-              <StackPanel Spacing="6">
-                <TextBlock Text="資料庫" FontSize="14" FontWeight="Bold" Foreground="#172033"/>
-                <TextBlock x:Name="DbPathText" FontSize="13" Foreground="#5B6B82" TextWrapping="Wrap"/>
-                <TextBlock Text="與網頁版共用同一 SQLite schema，可互讀同一個 data/stagecase.db。" FontSize="12" Foreground="#5B6B82" TextWrapping="Wrap"/>
+        <!-- 頁面 6：設定 -->
+        <Grid x:Name="PageSettings" RowDefinitions="Auto,*" IsVisible="False">
+          <TextBlock Grid.Row="0" Text="設定" FontSize="21" FontWeight="Bold" Foreground="#172033" Margin="0,0,0,10"/>
+          <Grid Grid.Row="1" ColumnDefinitions="*,*">
+            <Border Grid.Column="0" Background="White" BorderBrush="#D7E0EC" BorderThickness="1" CornerRadius="12" Padding="14" Margin="0,0,12,0" VerticalAlignment="Top">
+              <StackPanel Spacing="10">
+                <TextBlock Text="playwright-cli" FontSize="15" FontWeight="Bold" Foreground="#172033"/>
+                <StackPanel><TextBlock Classes="label" Text="執行檔路徑 / 指令"/><TextBox x:Name="CliPathBox" Classes="field" Watermark="playwright-cli"/></StackPanel>
+                <TextBlock x:Name="CliDetectText" FontSize="12" Foreground="#5B6B82" TextWrapping="Wrap"/>
+                <StackPanel><TextBlock Classes="label" Text="Base URL（{{BASE_URL}}）"/><TextBox x:Name="BaseUrlBox" Classes="field" Watermark="https://example.com"/></StackPanel>
+                <StackPanel><TextBlock Classes="label" Text="工作目錄（留空為程式啟動目錄）"/><TextBox x:Name="WorkDirBox" Classes="field"/></StackPanel>
+                <StackPanel><TextBlock Classes="label" Text="每條指令逾時（秒）"/><TextBox x:Name="TimeoutBox" Classes="field" Watermark="60"/></StackPanel>
+                <Button x:Name="SaveSettingsButton" Content="儲存設定" Background="#0F766E" Foreground="White" CornerRadius="8" Padding="16,9" FontWeight="Bold" HorizontalAlignment="Left"/>
               </StackPanel>
             </Border>
-          </StackPanel>
-        </ScrollViewer>
-      </TabItem>
-    </TabControl>
+            <StackPanel Grid.Column="1" Spacing="12">
+              <Border Background="White" BorderBrush="#D7E0EC" BorderThickness="1" CornerRadius="12" Padding="14">
+                <StackPanel Spacing="8">
+                  <TextBlock Text="環境變數" FontSize="15" FontWeight="Bold" Foreground="#172033"/>
+                  <TextBlock Classes="label" Text="每行 KEY=VALUE"/>
+                  <TextBox x:Name="EnvBox" Classes="field" AcceptsReturn="True" Height="120" TextWrapping="NoWrap"
+                           FontFamily="Noto Sans Mono CJK TC, Consolas, monospace"/>
+                </StackPanel>
+              </Border>
+              <Border Background="White" BorderBrush="#D7E0EC" BorderThickness="1" CornerRadius="12" Padding="14">
+                <StackPanel Spacing="6">
+                  <TextBlock Text="資料庫" FontSize="15" FontWeight="Bold" Foreground="#172033"/>
+                  <TextBlock x:Name="DbPathText" FontSize="12" Foreground="#5B6B82" TextWrapping="Wrap"/>
+                  <TextBlock Text="與網頁版共用同一 SQLite schema，可互讀同一個 data/stagecase.db。Agent CLI 也操作同一個資料庫。" FontSize="12" Foreground="#5B6B82" TextWrapping="Wrap"/>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </Grid>
+        </Grid>
+
+      </Panel>
+    </Grid>
   </Grid>
 </Window>

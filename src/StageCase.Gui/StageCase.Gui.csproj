@@ -4,9 +4,9 @@
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>1.0.0</Version>
-    <AssemblyVersion>1.0.0.0</AssemblyVersion>
-    <FileVersion>1.0.0.0</FileVersion>
+    <Version>1.1.0</Version>
+    <AssemblyVersion>1.1.0.0</AssemblyVersion>
+    <FileVersion>1.1.0.0</FileVersion>
     <AssemblyName>StageCase</AssemblyName>
     <RootNamespace>StageCase.Gui</RootNamespace>
     <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
@@ -16,6 +16,8 @@
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <DebugType>none</DebugType>
     <DebugSymbols>false</DebugSymbols>
+    <!-- 圖示二進位檔由 scripts/generate-icon.py 產生；不存在時仍可建置（GitHub 文字推送情境） -->
+    <ApplicationIcon Condition="Exists('Assets\stagecase.ico')">Assets\stagecase.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="11.3.23" />
@@ -41,5 +43,9 @@
   <ItemGroup>
     <EmbeddedResource Include="Fonts\NotoSansTC-Regular.ttf" LogicalName="StageCase.Gui.Fonts.NotoSansTC-Regular.ttf" />
     <EmbeddedResource Include="Fonts\NotoSansTC-Bold.ttf" LogicalName="StageCase.Gui.Fonts.NotoSansTC-Bold.ttf" />
+    <!-- Agent skill 說明檔：內嵌供 skill install / AgentLauncher.SkillText 使用 -->
+    <EmbeddedResource Include="..\..\skills\stagecase\SKILL.md" LogicalName="StageCase.Gui.Skill.SKILL.md" />
+    <EmbeddedResource Include="Assets\stagecase-256.png" LogicalName="StageCase.Gui.Assets.stagecase-256.png"
+                      Condition="Exists('Assets\stagecase-256.png')" />
   </ItemGroup>
 </Project>

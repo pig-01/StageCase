@@ -9,6 +9,9 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // CLI 子命令（space/case/script/skill/agent/--help）不開 GUI，直接操作本機 SQLite。
+        if (StageCaseCli.IsCliCommand(args))
+            return StageCaseCli.Run(args);
         Args = args;
         var dataDir = args.FirstOrDefault(a => a.StartsWith("--data-dir="));
         if (dataDir is not null)

@@ -1,10 +1,12 @@
 <div align="center">
 
+<img src="src/StageCase.Gui/Assets/icon.svg" alt="StageCase 圖示" width="96">
+
 # 🎭 StageCase
 
 ### playwright-cli 測試案例管理系統
 
-**錄製產生指令 · Spaces 帳號變數 · 批量測試 · PDF 報告 · Git 案例同步**
+**錄製產生指令 · Spaces 帳號變數 · 批量測試 · PDF 報告 · 分享與同步 · Agent 整合**
 
 以 **.NET 11 + Avalonia** 開發的桌面 GUI，結合
 [playwright-cli](https://github.com/microsoft/playwright-cli) 做瀏覽器自動化測試。
@@ -33,6 +35,7 @@
 | 📄 PDF 測試報告 | 制式版面：摘要、通過率圖表、案例總表、步驟明細，中文字型嵌入 |
 | 🔁 案例分享 | JSON 與資料夾格式匯入/匯出，匯出永遠不含密碼 |
 | 🐙 Git 同步 | 共用 git repository 同步案例，同時支援 GitHub 與 GitLab（含自架） |
+| ✦ Agent 整合 | 內建 CLI 子命令 + skill，AI agent 可操控建置案例；GUI 可在終端機開啟 agent |
 | 📦 單一 exe | self-contained single-file，目標機器不需安裝 .NET Runtime |
 
 ## 🎬 操作示範
@@ -155,7 +158,7 @@ playwright-cli -s=stagecase-record close
 
 ## ▶️ 批量測試與 PDF 測試報告
 
-在「Spaces 與批量測試」分頁，依狀態/優先級/標籤篩選並勾選案例後按「批量測試」：
+在上方 Action 列的「批量測試」頁，選擇 Space（環境）並依狀態/優先級/標籤篩選、勾選案例後按「批量測試」：
 
 - 依序執行（不並行，避免 playwright-cli session 互撞），顯示進度，可取消。
 - 每個案例跑全部腳本；任一腳本失敗該案例記失敗，仍繼續下一個案例。
@@ -170,7 +173,7 @@ PDF 使用 PdfSharpCore（MIT），中文字型 Noto Sans TC（SIL OFL 1.1）嵌
 
 ## 🔁 案例分享：匯入 / 匯出
 
-「分享與 Git 同步」分頁提供兩種方式，**匯出永遠不含密碼明文**
+「分享與同步」頁提供兩種方式，**匯出永遠不含密碼明文**
 （帳號組只匯出 label/username，匯入後各自填寫密碼）：
 
 1. **單檔 JSON**：匯出/匯入全部案例、腳本、Spaces 與帳號組（相容舊格式）。
@@ -189,7 +192,7 @@ slug 首次匯出時產生並存回 DB，改標題不換路徑；匯入衝突可
 
 ## 🐙 共用 Git Repository 同步（GitHub / GitLab）
 
-團隊共用一個 git repository 記錄案例檔案，在「分享與 Git 同步」分頁設定
+團隊共用一個 git repository 記錄案例檔案，在「分享與同步」頁設定
 repo URL、本機 clone 路徑與 branch，即可 Clone / Pull 並匯入 / 匯出並 Push / 查看狀態。
 GitHub、GitLab（含自架）都支援，底層都是標準 git：
 
@@ -206,6 +209,42 @@ git clone git@gitlab.com:<group>/<repo>.git
 - 認證交給 **git credential manager / SSH key**，App 不儲存 token 或密碼。
 - Push 前檢查遠端是否領先並列出變更檔案確認，**不 force push**。
 - merge conflict 時停止並顯示衝突檔案與處理指引，不自動亂解。
+
+## ✦ Agent 整合：CLI + Skill + 終端機開啟
+
+StageCase 同一支執行檔同時是 GUI 與命令列工具，AI agent
+（Claude Code、Codex、Gemini 等）可直接操控本機 SQLite 建置測試案例：
+
+```bash
+StageCase --help                 # CLI 說明（Windows 用 StageCase.exe）
+StageCase space list --json      # 列出 Spaces 與帳號組（不含密碼）
+StageCase case list --space 測試環境 --json
+StageCase case add --title "登入成功" --space 測試環境 --priority 高 --tags smoke,login --json
+StageCase script add --case 3 --name "登入流程" --content "open {{DOMAIN}}/login
+fill \"getByLabel('Email')\" \"{{USERNAME}}\"
+fill \"getByLabel('Password')\" \"{{PASSWORD}}\"
+click \"getByRole('button', { name: 'Login' })\"" --json
+StageCase case show 3 --json     # 驗證案例與腳本
+```
+
+- 全部子命令：`space list/add/update/delete`、`case list/show/add/update/delete`、
+  `script list/show/add/update/delete`、`skill path/install`，皆支援 `--json`。
+- 資料庫與 GUI 相同（exe 旁 `data/stagecase.db`）；可用 `--db <路徑>` 指定。
+- **永遠不輸出密碼**；腳本一律用 `{{DOMAIN}}` / `{{USERNAME}}` / `{{PASSWORD}}` 變數。
+
+**Skill**：repo 內 [`skills/stagecase/SKILL.md`](skills/stagecase/SKILL.md)
+教 agent CLI 用法與工作流程，也內嵌在 exe 裡。GUI 上方 Action 列的「Agent」頁可：
+
+1. **安裝 Skill**：一鍵複製到 `~/.claude/skills/stagecase/`（或自選資料夾）。
+2. **在終端機開啟 Agent**：選 `claude` / `codex` / `gemini` 或自訂指令、填任務描述，
+   程式自動帶入 skill 路徑、CLI 用法與目前 Space/案例脈絡，在終端機啟動 agent。
+   任務內容以暫存檔傳遞，不拼進 shell，避免注入。
+
+```bash
+# 也可以手動安裝 skill
+StageCase skill install --target ~/.claude/skills/stagecase
+```
+
 
 ## 🔐 資料與安全
 
@@ -225,8 +264,11 @@ git clone git@gitlab.com:<group>/<repo>.git
 StageCase/
 ├── README.md
 ├── docs/assets/              # README 截圖與操作 GIF
+├── skills/stagecase/         # Agent skill（SKILL.md，內嵌於 exe）
 ├── src/StageCase.Gui/        # Avalonia GUI 正式版（StageCase.exe）
-│   ├── MainWindow.axaml(.cs) # 主視窗：案例/Spaces/批量/分享/歷史/設定
+│   ├── MainWindow.axaml(.cs) # 主視窗：案例/Spaces 設定/批量/分享與同步/Agent/歷史/設定
+│   ├── Cli.cs                # Agent CLI 子命令（space/case/script）
+│   ├── AgentLauncher.cs      # 開啟終端機 agent + skill 安裝
 │   ├── PdfReportGenerator.cs # 制式 PDF 報告（PdfSharpCore）
 │   ├── ViewModels.cs
 │   └── Fonts/                # Noto Sans TC（OFL）內嵌字型
