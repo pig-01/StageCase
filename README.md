@@ -6,11 +6,11 @@
 
 **錄製產生指令 · Spaces 帳號變數 · 批量測試 · PDF 報告 · Git 案例同步**
 
-以 **.NET 8 + Avalonia** 開發的桌面 GUI，結合
+以 **.NET 11 + Avalonia** 開發的桌面 GUI，結合
 [playwright-cli](https://github.com/microsoft/playwright-cli) 做瀏覽器自動化測試。
 單一執行檔交付，測試案例、腳本、Spaces 與執行紀錄全部存在本機 **SQLite**。
 
-![.NET 8](https://img.shields.io/badge/.NET-8-512BD4?style=flat-square)
+![.NET 11](https://img.shields.io/badge/.NET-11-512BD4?style=flat-square)
 ![Avalonia](https://img.shields.io/badge/Avalonia-GUI-8B5CF6?style=flat-square)
 ![SQLite](https://img.shields.io/badge/SQLite-local-003B57?style=flat-square)
 ![playwright-cli](https://img.shields.io/badge/playwright--cli-recording-2EAD33?style=flat-square)
@@ -98,7 +98,16 @@ dotnet publish src/StageCase.Gui -c Release -r linux-x64 --self-contained true \
   -o dist/linux-x64
 ```
 
-需求：.NET 8 SDK。
+需求：.NET 11 SDK（STS，支援至 2028-11-14）。安裝：
+
+```bash
+# Linux / macOS
+curl -sSL https://dot.net/v1/dotnet-install.sh | bash -s -- --channel 11.0
+# Windows
+winget install Microsoft.DotNet.SDK.11
+```
+
+字型檔不在 repo 內時，建置前先執行 `bash scripts/download-fonts.sh` 下載 Noto Sans TC。
 
 ## 🌐 Spaces：公用 Domain 與帳號密碼組
 
@@ -246,3 +255,20 @@ StageCase/
 - 密碼加密為本機保護而非保險箱；金鑰檔遺失需重新輸入密碼。
 - Git 同步不自動解決 merge conflict，也不做 force push。
 - 匯入不含密碼，匯入後需各自填寫。
+
+## 🏷️ Release 發佈
+
+GitHub Actions 會自動建置 Windows/Linux 單一執行檔並建立 Release：
+
+- **手動發佈**：GitHub repo → Actions → Release → Run workflow，輸入版本（如 `v1.0.0`）後執行。
+- **推 tag 觸發**：
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+workflow 會安裝 .NET 11 SDK、下載 Noto Sans TC 字型、發佈 win-x64 與 linux-x64
+self-contained single-file，打包 `StageCase-<版本>-win-x64.zip`、
+`StageCase-<版本>-linux-x64.zip` 與 `SHA256SUMS.txt`，並以 `RELEASE_NOTES.md`
+建立 GitHub Release。CI workflow 會在 push/PR 時建置兩個專案並跑 Linux 自我測試。
