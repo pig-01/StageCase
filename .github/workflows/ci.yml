@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-self-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 11
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "11.0.x"
+
+      - name: Download fonts (Noto Sans TC)
+        run: bash scripts/download-fonts.sh
+
+      - name: Build GUI
+        run: dotnet build src/StageCase.Gui -c Release
+
+      - name: Build web (legacy)
+        run: dotnet build src/StageCase -c Release
+
+      - name: Publish linux-x64 single-file
+        run: >
+          dotnet publish src/StageCase.Gui -c Release -r linux-x64
+          --self-contained true -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -o dist/linux-x64
+
+      - name: Self-test (Xvfb + stub playwright-cli)
+        shell: bash
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb
+          cat > /tmp/playwright-cli-stub <<'EOF'
+          #!/bin/sh
+          echo "stub: $*"
+          for a in "$@"; do
+            if [ "$a" = "failcmd" ]; then echo "stub failure" >&2; exit 3; fi
+            if [ "$a" = "recording-stop" ]; then
+              cat <<'CODE'
+          await page.goto('https://example.com/login');
+          await page.getByLabel('Email').fill('demo@example.com');
+          await page.getByLabel('Password').fill('recorded-secret');
+          await page.getByRole('button', { name: 'Login' }).click();
+          CODE
+              exit 0
+            fi
+          done
+          exit 0
+          EOF
+          chmod +x /tmp/playwright-cli-stub
+          mkdir -p /tmp/selftest
+          cp dist/linux-x64/StageCase /tmp/selftest/
+          cd /tmp/selftest
+          timeout 180 xvfb-run -a ./StageCase --self-test --stub=/tmp/playwright-cli-stub
+          cat self-test-result.txt

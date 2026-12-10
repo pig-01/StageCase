@@ -1,0 +1,85 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release 版本（例如 v1.0.0）"
+        required: true
+        default: "v1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 11
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "11.0.x"
+
+      - name: Download fonts (Noto Sans TC)
+        run: bash scripts/download-fonts.sh
+
+      - name: Resolve version
+        id: version
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            VERSION="${{ inputs.version }}"
+          else
+            VERSION="${{ github.ref_name }}"
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Release version: $VERSION"
+
+      - name: Publish win-x64
+        run: >
+          dotnet publish src/StageCase.Gui -c Release -r win-x64
+          --self-contained true -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -o dist/win-x64
+
+      - name: Publish linux-x64
+        run: >
+          dotnet publish src/StageCase.Gui -c Release -r linux-x64
+          --self-contained true -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -o dist/linux-x64
+
+      - name: Package release assets
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p release
+          cp README.md dist/win-x64/README.md
+          cp README.md dist/linux-x64/README.md
+          (cd dist/win-x64 && zip -r "../../release/StageCase-${VERSION}-win-x64.zip" StageCase.exe README.md)
+          (cd dist/linux-x64 && zip -r "../../release/StageCase-${VERSION}-linux-x64.zip" StageCase README.md)
+          cd release
+          sha256sum "StageCase-${VERSION}-win-x64.zip" "StageCase-${VERSION}-linux-x64.zip" > SHA256SUMS.txt
+          ls -lh
+          cat SHA256SUMS.txt
+
+      - name: Create or update GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            gh release upload "$VERSION" release/*.zip release/SHA256SUMS.txt --clobber
+          else
+            gh release create "$VERSION" release/*.zip release/SHA256SUMS.txt \
+              --title "StageCase $VERSION" \
+              --notes-file RELEASE_NOTES.md
+          fi
