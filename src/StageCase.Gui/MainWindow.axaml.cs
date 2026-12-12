@@ -17,6 +17,16 @@ public partial class MainWindow : Window
     private bool _loading;
     private long? _currentCaseId;
     private long? _currentScriptId;
+    private readonly Dictionary<(long? CaseId, long? ScriptId), ScriptEditorDraft> _scriptDrafts = new();
+    private (long? CaseId, long? ScriptId) _editorKey;
+    private ScriptEditorDraft? _editorBaseline;
+    private bool _renderingEditor;
+    private bool _recording;
+    private ((long? CaseId, long? ScriptId) Key, string Script)? _recordingPreview;
+
+    private sealed record ScriptEditorDraft(string Name, string Type, string Version, string Content);
+    private static readonly ScriptEditorDraft EmptyScript = new("", "cli", "", "");
+
     private CancellationTokenSource? _runCts;
     private CancellationTokenSource? _batchCts;
     private long? _currentSpaceId;
@@ -83,11 +93,18 @@ public partial class MainWindow : Window
         Btn("DeleteScriptButton").Click += async (_, _) => await DeleteScriptAsync();
         Btn("RunButton").Click += async (_, _) => await RunCurrentScriptAsync();
         Btn("CancelRunButton").Click += (_, _) => _runCts?.Cancel();
+        Btn("OpenRecordTabButton").Click += (_, _) => C<TabControl>("CaseToolTabs").SelectedIndex = 1;
         Btn("StartRecordButton").Click += async (_, _) => await StartRecordingAsync();
         Btn("StopRecordButton").Click += async (_, _) => await StopRecordingAsync();
+        Btn("ApplyRecordingButton").Click += async (_, _) => await ApplyRecordingAsync();
+        Btn("AddUrlCheckButton").Click += (_, _) => AddUrlCheck();
+        foreach (var field in new[] { "ScriptNameBox", "ScriptVersionBox", "ScriptBox" })
+            Box(field).TextChanged += (_, _) => UpdateScriptEditorState();
+        Combo("ScriptTypeBox").SelectionChanged += (_, _) => UpdateScriptEditorState();
         Btn("RefreshRunsButton").Click += (_, _) => RefreshRuns();
         Btn("SaveSettingsButton").Click += (_, _) => SaveSettings();
         Combo("CaseSpaceCombo").SelectionChanged += (_, _) => { if (!_loading) OnCaseSpaceChanged(); };
+        Combo("CaseCredentialCombo").SelectionChanged += (_, _) => { if (!_loading) UpdateCaseTarget(); };
         Btn("InsertDomainButton").Click += (_, _) => InsertVariable("{{DOMAIN}}");
         Btn("InsertBaseUrlButton").Click += (_, _) => InsertVariable("{{BASE_URL}}");
         Btn("InsertUsernameButton").Click += (_, _) => InsertVariable("{{USERNAME}}");
@@ -236,31 +253,110 @@ public partial class MainWindow : Window
 
     private void RefreshScripts(long? caseId, long? selectScriptId = null)
     {
+        RememberScriptDraft();
         var list = caseId.HasValue ? _db.QueryScripts(null, caseId.Value) : new List<ScriptItem>();
+        var preferNewDraft = selectScriptId is null && _scriptDrafts.ContainsKey((caseId, null));
         _loading = true;
         Scripts.Clear();
         foreach (var s in list) Scripts.Add(new ScriptVm(s));
-        var target = Scripts.FirstOrDefault(s => s.Script.Id == selectScriptId) ?? Scripts.FirstOrDefault();
+        var target = preferNewDraft ? null : Scripts.FirstOrDefault(s => s.Script.Id ==
+            (selectScriptId ?? (_editorKey.CaseId == caseId ? _editorKey.ScriptId : null))) ?? Scripts.FirstOrDefault();
         Combo("ScriptCombo").SelectedItem = target;
         _loading = false;
         if (target is not null) LoadScript(target.Script);
-        else
-        {
-            _currentScriptId = null;
-            Box("ScriptNameBox").Text = "";
-            Box("ScriptVersionBox").Text = "";
-            SetCombo("ScriptTypeBox", "cli");
-            Box("ScriptBox").Text = "# 尚無腳本，按「＋ 新增腳本」或用下方錄製產生指令\nplaywright-cli open {{BASE_URL}}\nplaywright-cli snapshot";
-        }
+        else ShowScriptEditor((caseId, null), EmptyScript);
     }
 
-    private void LoadScript(ScriptItem s)
+    private void LoadScript(ScriptItem s) => ShowScriptEditor((_currentCaseId, s.Id),
+        new(s.Name, s.ScriptType, s.VersionNote, s.Content));
+
+    private ScriptEditorDraft ReadScriptEditor() => new(Box("ScriptNameBox").Text ?? "",
+        ComboText("ScriptTypeBox"), Box("ScriptVersionBox").Text ?? "", Box("ScriptBox").Text ?? "");
+
+    private void RememberScriptDraft()
     {
-        _currentScriptId = s.Id;
-        Box("ScriptNameBox").Text = s.Name;
-        Box("ScriptVersionBox").Text = s.VersionNote;
-        SetCombo("ScriptTypeBox", s.ScriptType);
-        Box("ScriptBox").Text = s.Content;
+        if (_editorBaseline is null) return;
+        var value = ReadScriptEditor();
+        if (value == _editorBaseline) _scriptDrafts.Remove(_editorKey);
+        else _scriptDrafts[_editorKey] = value;
+    }
+
+    private void ShowScriptEditor((long? CaseId, long? ScriptId) key, ScriptEditorDraft baseline)
+    {
+        RememberScriptDraft();
+        if (_editorKey != key)
+        {
+            _recordingPreview = null;
+            Text("RecordState").Text = "尚未錄製";
+            Text("RunState").Text = "尚未執行";
+            Box("OutputBox").Text = "試跑不會儲存案例或腳本。每步結果會寫入執行歷史。";
+            Box("ExpectedUrlBox").Text = "";
+        }
+        _editorKey = key;
+        _currentScriptId = key.ScriptId;
+        _editorBaseline = baseline;
+        WriteScriptEditor(_scriptDrafts.GetValueOrDefault(key) ?? baseline);
+    }
+
+    private void WriteScriptEditor(ScriptEditorDraft value)
+    {
+        _renderingEditor = true;
+        Box("ScriptNameBox").Text = value.Name;
+        Box("ScriptVersionBox").Text = value.Version;
+        SetCombo("ScriptTypeBox", value.Type);
+        Box("ScriptBox").Text = value.Content;
+        _renderingEditor = false;
+        UpdateScriptEditorState();
+    }
+
+    private void UpdateScriptEditorState()
+    {
+        if (_renderingEditor || _editorBaseline is null) return;
+        var value = ReadScriptEditor();
+        Text("DraftStatusText").Text = value != _editorBaseline
+            ? "未儲存草稿 · 可試跑 · 切換案例時保留至本次程式關閉"
+            : _currentScriptId.HasValue ? "已儲存版本 · 試跑不會覆蓋" : "尚無已儲存腳本 · 可先錄製或直接編輯";
+        var canCheck = value.Type == "cli" && _runCts is null && !_recording;
+        Box("ExpectedUrlBox").IsEnabled = canCheck;
+        Btn("AddUrlCheckButton").IsEnabled = canCheck;
+        var lines = value.Content.Split('\n');
+        Text("UrlCheckStatusText").Text = value.Type != "cli"
+            ? "網址驗證適用於 CLI 腳本；run-code 請在程式碼中處理。"
+            : lines.Any(line => line.TrimStart().StartsWith("# [未轉換]", StringComparison.Ordinal))
+                ? "仍有未轉換步驟，請檢閱；結果會標為待確認。"
+                : lines.Any(line => line.TrimStart().StartsWith("assert-url ", StringComparison.Ordinal))
+                    ? "已加入網址驗證。試跑會核對目前頁面。"
+                    : "尚無網址驗證；只執行操作不能確認測試通過。";
+        var hasPreview = _recordingPreview is { } preview && preview.Key == _editorKey;
+        Btn("ApplyRecordingButton").IsVisible = hasPreview;
+        Btn("ApplyRecordingButton").IsEnabled = hasPreview && !_recording && _runCts is null;
+    }
+
+    private bool AddUrlCheck()
+    {
+        if (ComboText("ScriptTypeBox") != "cli" || _recording || _runCts is not null) return false;
+        var input = Box("ExpectedUrlBox").Text?.Trim() ?? "";
+        if (input.Any(char.IsControl) || input.Contains('"') || input.Contains('\\') ||
+            !Uri.TryCreate(input, UriKind.Absolute, out var url) || url.Scheme is not ("http" or "https") ||
+            string.IsNullOrEmpty(url.Host) || !string.IsNullOrEmpty(url.UserInfo))
+        {
+            Text("UrlCheckStatusText").Text = "請輸入完整的 HTTP(S) 網址，不要包含帳密或權杖。";
+            Box("ExpectedUrlBox").Focus();
+            return false;
+        }
+        var editor = Box("ScriptBox");
+        var lines = (editor.Text ?? "").Replace("\r\n", "\n").TrimEnd().Split('\n').ToList();
+        // Still verify the current page if the script ends by closing its browser.
+        var last = lines.FindLastIndex(line => line.Trim().Length > 0 && !line.TrimStart().StartsWith('#'));
+        var command = $"assert-url \"{url.AbsoluteUri}\"";
+        if (last >= 0 && lines[last].Trim() is ("close" or "playwright-cli close"))
+            lines.Insert(last, command);
+        else
+            lines.Add(command);
+        editor.Text = string.Join("\n", lines).TrimStart('\n');
+        Box("ExpectedUrlBox").Text = "";
+        UpdateScriptEditorState();
+        return true;
     }
 
     private void RefreshRuns()
@@ -325,7 +421,14 @@ public partial class MainWindow : Window
                 if (!_db.UpdateCase(_currentCaseId.Value, input)) { Message("找不到此案例，可能已被刪除。"); return null; }
                 id = _currentCaseId.Value;
             }
-            else id = _db.CreateCase(input);
+            else
+            {
+                id = _db.CreateCase(input);
+                RememberScriptDraft();
+                if (_scriptDrafts.Remove((null, null), out var draft))
+                    _scriptDrafts[(id, null)] = draft;
+                _editorBaseline = null;
+            }
             RefreshCases(id);
             Message("案例已儲存到 SQLite。");
             return id;
@@ -340,7 +443,14 @@ public partial class MainWindow : Window
         var ok = confirm is not null ? await confirm()
             : await ConfirmAsync("刪除案例", $"確定要刪除案例「{title}」嗎？\n關聯腳本會保留但解除關聯，此動作無法復原。");
         if (!ok) { Message("已取消刪除。"); return false; }
-        var deleted = _db.DeleteCase(_currentCaseId.Value);
+        var id = _currentCaseId.Value;
+        var deleted = _db.DeleteCase(id);
+        if (deleted)
+        {
+            foreach (var key in _scriptDrafts.Keys.Where(key => key.CaseId == id).ToList())
+                _scriptDrafts.Remove(key);
+            _editorBaseline = null;
+        }
         RefreshCases();
         Message(deleted ? "案例已刪除。" : "找不到此案例。");
         return deleted;
@@ -348,18 +458,14 @@ public partial class MainWindow : Window
 
     public void NewScript()
     {
-        if (!_currentCaseId.HasValue)
-        {
-            var id = SaveCase();
-            if (!id.HasValue) { Message("請先儲存案例，再新增腳本。"); return; }
-        }
-        _currentScriptId = null;
-        _loading = true; Combo("ScriptCombo").SelectedItem = null; _loading = false;
-        Box("ScriptNameBox").Text = "新腳本";
-        Box("ScriptVersionBox").Text = "v1";
-        SetCombo("ScriptTypeBox", "cli");
-        Box("ScriptBox").Text = "# 每行一條 playwright-cli 指令\nplaywright-cli open {{BASE_URL}}\nplaywright-cli snapshot\nplaywright-cli close";
-        Message("填寫後按「儲存腳本」，或用錄製產生指令。");
+        _loading = true;
+        Combo("ScriptCombo").SelectedItem = null;
+        _loading = false;
+        var key = (_currentCaseId, (long?)null);
+        ShowScriptEditor(key, EmptyScript);
+        if (ReadScriptEditor() == EmptyScript)
+            WriteScriptEditor(new("新腳本", "cli", "v1", ""));
+        Message("可以先錄製或編輯，試跑不會儲存草稿。");
     }
 
     public long? SaveScript()
@@ -381,6 +487,8 @@ public partial class MainWindow : Window
             }
             else id = _db.CreateScript(input);
             var keepCase = _currentCaseId;
+            _scriptDrafts.Remove(_editorKey);
+            _editorBaseline = null;
             RefreshCases(keepCase);
             RefreshScripts(keepCase, id);
             Message("腳本已儲存到 SQLite。");
@@ -396,6 +504,11 @@ public partial class MainWindow : Window
             : await ConfirmAsync("刪除腳本", $"確定要刪除腳本「{Box("ScriptNameBox").Text}」嗎？此動作無法復原。");
         if (!ok) { Message("已取消刪除。"); return false; }
         var deleted = _db.DeleteScript(_currentScriptId.Value);
+        if (deleted)
+        {
+            _scriptDrafts.Remove(_editorKey);
+            _editorBaseline = null;
+        }
         RefreshCases(_currentCaseId);
         Message(deleted ? "腳本已刪除。" : "找不到此腳本。");
         return deleted;
@@ -404,24 +517,26 @@ public partial class MainWindow : Window
     // ---------- run ----------
     public async Task<RunItem?> RunCurrentScriptAsync()
     {
-        var scriptId = SaveScript();
-        if (!scriptId.HasValue) return null;
-        var script = _db.GetScript(scriptId.Value);
-        if (script is null) return null;
-
-        var currentCase = _currentCaseId.HasValue
-            ? _db.QueryCases().FirstOrDefault(c => c.Id == _currentCaseId.Value) : null;
-        var variables = currentCase is not null
-            ? CaseVariables.Build(_db, currentCase, Box("PasswordBox").Text, Box("SecretBox").Text)
-            : new Dictionary<string, string>();
-        if (currentCase is null)
+        if (_runCts is not null || _recording || _batchCts is not null) return null;
+        var draft = ReadScriptEditor();
+        if (string.IsNullOrWhiteSpace(draft.Content))
         {
-            if (!string.IsNullOrEmpty(Box("PasswordBox").Text)) variables["PASSWORD"] = Box("PasswordBox").Text!;
-            if (!string.IsNullOrEmpty(Box("SecretBox").Text)) variables["SECRET"] = Box("SecretBox").Text!;
+            Message("先錄製或輸入腳本，再試跑。");
+            Box("ScriptBox").Focus();
+            return null;
         }
+        var name = string.IsNullOrWhiteSpace(draft.Name) ? "未命名腳本" : draft.Name.Trim();
+        var script = new ScriptItem(0, _currentCaseId, null, name + "（試跑）",
+            draft.Type, draft.Content, draft.Version, "", "");
+        // Use the selections shown on this page, even if the user hasn't saved the case yet.
+        var context = new TestCase(_currentCaseId ?? 0, "", "", "", "", "", "", "",
+            SpaceId: (Combo("CaseSpaceCombo").SelectedItem as SpaceVm)?.Id,
+            CredentialId: (Combo("CaseCredentialCombo").SelectedItem as CredentialVm)?.Id);
+        var variables = CaseVariables.Build(_db, context, Box("PasswordBox").Text, Box("SecretBox").Text);
 
+        C<TabControl>("CaseToolTabs").SelectedIndex = 0;
         _runCts = new CancellationTokenSource();
-        Btn("RunButton").IsEnabled = false;
+        SetCaseInteractionBusy(true);
         Btn("CancelRunButton").IsEnabled = true;
         Text("RunState").Text = "執行中…";
         Box("OutputBox").Text = $"開始執行「{script.Name}」\n";
@@ -451,9 +566,9 @@ public partial class MainWindow : Window
         }
         finally
         {
-            Btn("RunButton").IsEnabled = true;
             Btn("CancelRunButton").IsEnabled = false;
             _runCts.Dispose(); _runCts = null;
+            SetCaseInteractionBusy(false);
         }
     }
 
@@ -468,8 +583,14 @@ public partial class MainWindow : Window
 
     public async Task<bool> StartRecordingAsync()
     {
+        if (_recording || _runCts is not null || _batchCts is not null) return false;
         var url = Box("RecordUrlBox").Text?.Trim() ?? "";
-        if (url.Length == 0) { Text("RecordState").Text = "請先輸入起始 URL"; return false; }
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var start) || start.Scheme is not ("http" or "https") ||
+            string.IsNullOrEmpty(start.Host) || !string.IsNullOrEmpty(start.UserInfo))
+        {
+            Text("RecordState").Text = "請輸入完整的 HTTP(S) 起始網址";
+            return false;
+        }
         ConfigureRecorder();
         Text("RecordState").Text = "開啟瀏覽器中…";
         SetRecordButtons(recording: true, busy: true);
@@ -483,13 +604,14 @@ public partial class MainWindow : Window
             return false;
         }
         Text("RecordState").Text = "● 錄製中…請在瀏覽器操作，完成後按「停止錄製」";
-        Box("OutputBox").Text = $"錄製中（session：{RecorderService.SessionName}）\n起始 URL：{url}\n請在開啟的瀏覽器中操作，完成後按「■ 停止錄製」。";
+        Box("OutputBox").Text = "錄製中。請在開啟的瀏覽器中操作，完成後按「停止錄製」。";
         SetRecordButtons(recording: true, busy: false);
         return true;
     }
 
     public async Task<bool> StopRecordingAsync()
     {
+        if (!_recording || !Btn("StopRecordButton").IsEnabled) return false;
         Text("RecordState").Text = "停止錄製中…";
         SetRecordButtons(recording: true, busy: true);
         var result = await _recorder.StopAsync();
@@ -504,25 +626,66 @@ public partial class MainWindow : Window
         var code = result.Stdout.Trim();
         var knownCred = (Combo("CaseCredentialCombo").SelectedItem as CredentialVm)?.Credential;
         var converted = PlaywrightCodeConverter.Convert(code, knownCred?.Username, knownCred?.Password);
-        Box("ScriptBox").Text = converted.Script;
-        if (string.IsNullOrWhiteSpace(Box("ScriptNameBox").Text)) Box("ScriptNameBox").Text = "錄製腳本";
+        _recordingPreview = (_editorKey, converted.Script);
+        UpdateScriptEditorState();
         Text("RecordState").Text = $"錄製完成：轉換 {converted.ConvertedCount} 條指令" +
             (converted.MaskedCount > 0 ? $"，已遮罩 {converted.MaskedCount} 個敏感值" : "") +
             (converted.UnconvertedCount > 0 ? $"，{converted.UnconvertedCount} 行未轉換（已保留為註解）" : "");
-        Text("RunState").Text = "錄製完成，指令已填入腳本編輯區";
+        Text("RunState").Text = "錄製預覽 · 尚未更動腳本";
         Box("OutputBox").Text =
             "原始 Playwright code（recording-stop 輸出，敏感值已遮罩）：\n" + PlaywrightCodeConverter.MaskSensitiveCode(code, knownCred?.Password) +
-            "\n\n—— 轉換後 playwright-cli 指令（已填入腳本編輯區）——\n" + converted.Script +
-            "\n\n檢查後按「儲存腳本」，執行前記得在工作階段變數填入 {{PASSWORD}}。";
+            "\n\n—— 錄製預覽（尚未套用）——\n" + converted.Script;
         Box("OutputBox").CaretIndex = 0;
+        C<TabControl>("CaseToolTabs").SelectedIndex = 0;
+        return true;
+    }
+
+    private async Task<bool> ApplyRecordingAsync(Func<Task<bool>>? confirm = null)
+    {
+        if (_recordingPreview is not { } preview || preview.Key != _editorKey ||
+            _recording || _runCts is not null)
+            return false;
+        var current = ReadScriptEditor();
+        if (!string.IsNullOrWhiteSpace(current.Content) &&
+            !(confirm is not null ? await confirm() :
+                await ConfirmAsync("套用錄製", "要以錄製結果取代目前編輯器內容嗎？已儲存的腳本不會改變。")))
+            return false;
+        if (_recordingPreview is not { } active || active != preview || _editorKey != preview.Key || ReadScriptEditor() != current ||
+            _recording || _runCts is not null)
+            return false;
+        _recordingPreview = null;
+        WriteScriptEditor(current with
+        {
+            Type = "cli",
+            Name = string.IsNullOrWhiteSpace(current.Name) ? "錄製腳本" : current.Name,
+            Content = preview.Script
+        });
+        Text("RecordState").Text = "已套用到草稿，尚未儲存";
+        Text("RunState").Text = "錄製已套用到草稿 · 可加入驗證後試跑";
+        Message("已套用錄製。請先檢閱步驟、補上網址驗證，再試跑。");
+        Box("ExpectedUrlBox").Focus();
         return true;
     }
 
     private void SetRecordButtons(bool recording, bool busy)
     {
-        Btn("StartRecordButton").IsEnabled = !recording && !busy;
+        _recording = recording;
+        SetCaseInteractionBusy(recording || busy);
         Btn("StopRecordButton").IsEnabled = recording && !busy;
-        Box("RecordUrlBox").IsEnabled = !recording;
+    }
+
+    private void SetCaseInteractionBusy(bool busy)
+    {
+        foreach (var name in new[] { "CaseList", "SearchBox", "StatusFilter", "PriorityFilter",
+                     "AddCaseButton", "SaveCaseButton", "DeleteCaseButton", "AddScriptButton",
+                     "SaveScriptButton", "DeleteScriptButton", "ScriptCombo", "CaseSpaceCombo",
+                     "CaseCredentialCombo", "NavSpacesButton", "NavBatchButton", "NavShareButton",
+                     "NavAgentButton", "NavHistoryButton", "NavSettingsButton" })
+            C<Control>(name).IsEnabled = !busy;
+        Btn("RunButton").IsEnabled = !busy;
+        Btn("StartRecordButton").IsEnabled = !busy;
+        Box("RecordUrlBox").IsEnabled = !busy;
+        UpdateScriptEditorState();
     }
 
     // ---------- settings ----------
@@ -536,6 +699,7 @@ public partial class MainWindow : Window
         Box("EnvBox").Text = s.EnvironmentVariables;
         Text("DbPathText").Text = _db.DbPath;
         UpdateCliDetect(s.PlaywrightCliPath);
+        UpdateCaseTarget();
     }
 
     private void UpdateCliDetect(string configured)
@@ -813,7 +977,7 @@ public partial class MainWindow : Window
         Combo("CaseSpaceCombo").SelectedItem = spaceItems.FirstOrDefault(x => x.Id == spaceId) ?? spaceItems[0];
         _loading = false;
         RefreshCaseCredentialCombo(credentialId);
-        UpdateCaseDomainText();
+        UpdateCaseTarget(resetRecordingUrl: true);
     }
 
     private void RefreshCaseCredentialCombo(long? credentialId)
@@ -832,22 +996,22 @@ public partial class MainWindow : Window
     private void OnCaseSpaceChanged()
     {
         RefreshCaseCredentialCombo(null);
-        UpdateCaseDomainText();
-        var space = (Combo("CaseSpaceCombo").SelectedItem as SpaceVm)?.Space;
-        if (space is not null && !string.IsNullOrWhiteSpace(space.Domain))
-        {
-            var current = Box("RecordUrlBox").Text?.Trim() ?? "";
-            if (current.Length == 0 || current == "https://example.com")
-                Box("RecordUrlBox").Text = space.Domain;
-        }
+        UpdateCaseTarget(resetRecordingUrl: true);
     }
 
-    private void UpdateCaseDomainText()
+    private void UpdateCaseTarget(bool resetRecordingUrl = false)
     {
         var space = (Combo("CaseSpaceCombo").SelectedItem as SpaceVm)?.Space;
-        Text("CaseDomainText").Text = space is null
-            ? "未指定 Space：{{DOMAIN}} / {{BASE_URL}} 使用設定頁的全域 Base URL。"
-            : $"{{{{DOMAIN}}}} = {space.Domain}（Space：{space.Name}）";
+        var credential = (Combo("CaseCredentialCombo").SelectedItem as CredentialVm)?.Credential;
+        var fallback = _db.GetSettings().BaseUrl?.Trim() ?? "";
+        var hasSpaceUrl = !string.IsNullOrWhiteSpace(space?.Domain);
+        var domain = hasSpaceUrl ? space!.Domain.Trim() : fallback;
+        Text("CaseTargetText").Text = $"測試環境：{space?.Name ?? "全域設定"} · 帳號組：{credential?.Label ?? "未選擇"}";
+        Text("CaseDomainText").Text = string.IsNullOrWhiteSpace(domain)
+            ? "沒有預設網址。請選擇測試環境、設定 Base URL 或直接輸入錄製網址。"
+            : $"變數預設網址：{domain}" + (hasSpaceUrl ? "" : "（全域）") + "\n腳本寫死的網址不會隨環境變更。";
+        if (resetRecordingUrl || string.IsNullOrWhiteSpace(Box("RecordUrlBox").Text))
+            Box("RecordUrlBox").Text = domain;
     }
 
     private void InsertVariable(string variable)
@@ -1296,6 +1460,17 @@ public partial class MainWindow : Window
             var seedCred = seedSpace is null ? null : _db.QueryCredentials(seedSpace.Id).FirstOrDefault();
             Check("seedSpace", seedSpace is not null && seedCred?.Username == "demo@example.com" && seedCred.Password == "demo-password");
 
+            // A new, unsaved case can be tried without creating a case or script row.
+            var initialCases = _db.QueryCases().Count;
+            var initialScripts = _db.QueryScripts().Count;
+            NewCase();
+            Box("CaseTitleBox").Text = "不儲存的試跑";
+            NewScript();
+            Box("ScriptBox").Text = "playwright-cli snapshot";
+            var newTrial = await RunCurrentScriptAsync();
+            Check("newCaseTrialDoesNotSave", newTrial?.Status == "待確認" && newTrial.TestCaseId is null &&
+                _db.QueryCases().Count == initialCases && _db.QueryScripts().Count == initialScripts);
+
             // 建立 Space + 兩組帳號
             NewSpace();
             Box("SpaceNameBox").Text = "測試環境";
@@ -1345,10 +1520,26 @@ public partial class MainWindow : Window
             Box("SearchBox").Text = "";
             RefreshCases(caseId);
 
-            // Space 變數執行 + 密碼不落 DB/輸出
+            // Trial runs write history, not the saved script or case.
+            var savedText = _db.GetScript(scriptId!.Value)!.Content;
+            Box("ScriptBox").Text = savedText + "\n# 試跑草稿";
+            LoadCase(_db.QueryCases().First(c => c.Id != caseId));
+            LoadCase(_db.QueryCases().First(c => c.Id == caseId));
+            Check("keepsDraftOnCaseSwitch", Box("ScriptBox").Text == savedText + "\n# 試跑草稿");
             Box("PasswordBox").Text = "";
             var okRun = await RunCurrentScriptAsync();
             var okDetail = okRun is null ? null : _db.GetRun(okRun.Id);
+            Check("trialPreservesSavedScript", okDetail is not null && okDetail.ScriptId is null &&
+                okDetail.TestCaseId == caseId && _db.QueryScripts(null, caseId).Count == 1 &&
+                _db.GetScript(scriptId.Value)!.Content == savedText);
+            Check("caseTargetVisible", Text("CaseTargetText").Text?.Contains("測試環境 · 帳號組：管理員") == true);
+            Box("ExpectedUrlBox").Text = "not-a-url";
+            var beforeValidation = Box("ScriptBox").Text;
+            Check("badExpectedUrl", !AddUrlCheck() && Box("ScriptBox").Text == beforeValidation);
+            Box("ScriptBox").Text = "playwright-cli open {{DOMAIN}}\nplaywright-cli close";
+            Box("ExpectedUrlBox").Text = "https://space.test/dashboard";
+            Check("urlCheckBeforeClose", AddUrlCheck() && Box("ScriptBox").Text ==
+                "playwright-cli open {{DOMAIN}}\nassert-url \"https://space.test/dashboard\"\nplaywright-cli close");
             Check("spaceVarsRun", okRun?.Status == "通過"
                 && okRun.Output.Contains("https://space.test/login")
                 && okRun.Output.Contains("admin@space.test"));
@@ -1387,10 +1578,16 @@ public partial class MainWindow : Window
             RefreshCaseSpaceCombos(seedSpace?.Id, seedCred?.Id);
             Box("RecordUrlBox").Text = "https://example.com/login";
             var started = await StartRecordingAsync();
+            var previousDraft = Box("ScriptBox").Text;
             var stopped = started && await StopRecordingAsync();
+            Check("recordingLeavesDraftUnchanged", stopped && _recordingPreview.HasValue &&
+                Box("ScriptBox").Text == previousDraft);
+            var declined = !await ApplyRecordingAsync(() => Task.FromResult(false));
+            Check("decliningRecordingKeepsDraft", declined && Box("ScriptBox").Text == previousDraft);
+            var applied = await ApplyRecordingAsync(() => Task.FromResult(true));
             var editor = Box("ScriptBox").Text ?? "";
             var output = Box("OutputBox").Text ?? "";
-            Check("recordConvert", stopped && editor.Contains("playwright-cli open")
+            Check("recordConvert", stopped && applied && editor.Contains("playwright-cli open")
                 && editor.Contains("{{USERNAME}}") && editor.Contains("{{PASSWORD}}")
                 && !editor.Contains("recorded-secret") && !output.Contains("recorded-secret"));
             RefreshCaseSpaceCombos(spaceId, credId);
