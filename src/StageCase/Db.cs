@@ -35,6 +35,12 @@ public sealed class Db
           id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
           priority TEXT NOT NULL DEFAULT '中', tags TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT '啟用',
           created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS case_groups(
+          id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, name_key TEXT NOT NULL UNIQUE);
+        CREATE TABLE IF NOT EXISTS case_group_memberships(
+          case_id INTEGER PRIMARY KEY REFERENCES test_cases(id) ON DELETE CASCADE,
+          group_id INTEGER NOT NULL REFERENCES case_groups(id) ON DELETE CASCADE);
+        CREATE INDEX IF NOT EXISTS ix_case_group_memberships_group ON case_group_memberships(group_id);
         CREATE TABLE IF NOT EXISTS scripts(
           id INTEGER PRIMARY KEY AUTOINCREMENT, test_case_id INTEGER NULL REFERENCES test_cases(id) ON DELETE SET NULL,
           name TEXT NOT NULL, script_type TEXT NOT NULL DEFAULT 'cli', content TEXT NOT NULL DEFAULT '',
@@ -84,6 +90,78 @@ public sealed class Db
         SetSettingIfMissing(c, "environmentVariables", "");
         SeedIfEmpty(c);
     }
+    public List<CaseGroup> QueryCaseGroups()
+    {
+        using var c = Open(); using var cmd = c.CreateCommand();
+        cmd.CommandText = """
+            SELECT g.id, g.name, COUNT(m.case_id)
+            FROM case_groups g LEFT JOIN case_group_memberships m ON m.group_id = g.id
+            GROUP BY g.id, g.name ORDER BY g.name_key, g.id
+            """;
+        using var reader = cmd.ExecuteReader();
+        var groups = new List<CaseGroup>();
+        while (reader.Read()) groups.Add(new(reader.GetInt64(0), reader.GetString(1), checked((int)reader.GetInt64(2))));
+        return groups;
+    }
+
+    public Dictionary<long, long> QueryCaseGroupsByCase()
+    {
+        using var c = Open(); using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT case_id, group_id FROM case_group_memberships";
+        using var reader = cmd.ExecuteReader();
+        var memberships = new Dictionary<long, long>();
+        while (reader.Read()) memberships.Add(reader.GetInt64(0), reader.GetInt64(1));
+        return memberships;
+    }
+
+    public long SaveCaseGroup(string name, long? groupId = null)
+    {
+        name = name.Trim();
+        if (name.Length is 0 or > 80 || name.Any(char.IsControl))
+            throw new ArgumentException("群組名稱須為 1 到 80 個字元。");
+        var key = name.Normalize().ToUpperInvariant();
+        if (key is "全部案例" or "未分群")
+            throw new ArgumentException("請使用不同的名稱，這是系統保留的篩選項目。");
+        using var c = Open(); using var cmd = c.CreateCommand();
+        cmd.CommandText = groupId.HasValue
+            ? "UPDATE case_groups SET name = $name, name_key = $key WHERE id = $id RETURNING id"
+            : "INSERT INTO case_groups(name, name_key) VALUES ($name, $key) RETURNING id";
+        cmd.Parameters.AddWithValue("$name", name);
+        cmd.Parameters.AddWithValue("$key", key);
+        if (groupId.HasValue) cmd.Parameters.AddWithValue("$id", groupId.Value);
+        try
+        {
+            return cmd.ExecuteScalar() is long id ? id : throw new InvalidOperationException("此群組已不存在。");
+        }
+        catch (SqliteException ex) when (ex.SqliteExtendedErrorCode == 2067)
+        {
+            throw new ArgumentException("這個群組名稱已存在。", ex);
+        }
+    }
+
+    public bool DeleteCaseGroup(long groupId)
+    {
+        using var c = Open(); using var cmd = c.CreateCommand();
+        // Cascade only the membership rows. Cases and their scripts are independent of the group.
+        cmd.CommandText = "DELETE FROM case_groups WHERE id = $id";
+        cmd.Parameters.AddWithValue("$id", groupId);
+        return cmd.ExecuteNonQuery() > 0;
+    }
+
+    public void SetCaseGroup(long caseId, long? groupId)
+    {
+        using var c = Open(); using var cmd = c.CreateCommand();
+        cmd.CommandText = groupId.HasValue
+            ? """
+              INSERT INTO case_group_memberships(case_id, group_id) VALUES ($case, $group)
+              ON CONFLICT(case_id) DO UPDATE SET group_id = excluded.group_id
+              """
+            : "DELETE FROM case_group_memberships WHERE case_id = $case";
+        cmd.Parameters.AddWithValue("$case", caseId);
+        if (groupId.HasValue) cmd.Parameters.AddWithValue("$group", groupId.Value);
+        cmd.ExecuteNonQuery();
+    }
+
     private static void EnsureColumn(SqliteConnection c, string table, string column, string definition)
     {
         using var check = c.CreateCommand();

@@ -1,5 +1,7 @@
 namespace StageCase;
 
+public sealed record CaseGroup(long Id, string Name, int CaseCount);
+
 public record TestCase(long Id, string Title, string Description, string Priority, string Tags, string Status, string CreatedAt, string UpdatedAt, int ScriptCount = 0, long? SpaceId = null, long? CredentialId = null);
 public record TestCaseInput(string Title, string? Description, string? Priority, string? Tags, string? Status, long? SpaceId = null, long? CredentialId = null);
 public record ScriptItem(long Id, long? TestCaseId, string? TestCaseTitle, string Name, string ScriptType, string Content, string VersionNote, string CreatedAt, string UpdatedAt);

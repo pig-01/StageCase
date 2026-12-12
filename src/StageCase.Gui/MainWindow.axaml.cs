@@ -166,6 +166,7 @@ public partial class MainWindow : Window
             }
         };
         InitAgentPage();
+        InitCaseManager();
         ShowPage(0);
 
         LoadSettings();
@@ -396,14 +397,15 @@ public partial class MainWindow : Window
     }
 
     // ---------- case / script CRUD ----------
-    private async Task NewCaseFromUiAsync()
+    private async Task<bool> NewCaseFromUiAsync()
     {
         RememberScriptDraft();
         if ((_scriptDrafts.ContainsKey((null, null)) ||
                 (_currentCaseId is null && !string.IsNullOrWhiteSpace(Box("CaseTitleBox").Text))) &&
             !await ConfirmAsync("新增案例", "開始新案例會捨棄尚未儲存的新案例草稿。要繼續嗎？"))
-            return;
+            return false;
         NewCase();
+        return true;
     }
 
     public void NewCase()
@@ -701,7 +703,7 @@ public partial class MainWindow : Window
                      "AddCaseButton", "SaveCaseButton", "DeleteCaseButton", "AddScriptButton",
                      "SaveScriptButton", "DeleteScriptButton", "ScriptCombo", "CaseSpaceCombo",
                      "CaseCredentialCombo", "NavSpacesButton", "NavBatchButton", "NavShareButton",
-                     "NavAgentButton", "NavHistoryButton", "NavSettingsButton" })
+                     "NavAgentButton", "NavHistoryButton", "NavSettingsButton", "NavCaseManagerButton" })
             C<Control>(name).IsEnabled = !busy;
         Btn("RunButton").IsEnabled = !busy;
         Btn("StartRecordButton").IsEnabled = !busy;
@@ -1336,14 +1338,18 @@ public partial class MainWindow : Window
 
     // ---------- 導覽（畫面切換，主區無整頁捲軸） ----------
     private static readonly string[] PageNames =
-        { "PageCase", "PageSpaces", "PageBatch", "PageShare", "PageAgent", "PageHistory", "PageSettings" };
+        { "PageCase", "PageSpaces", "PageBatch", "PageShare", "PageAgent", "PageHistory", "PageSettings", "PageCaseManager" };
     private static readonly string[] NavNames =
-        { "NavCaseButton", "NavSpacesButton", "NavBatchButton", "NavShareButton", "NavAgentButton", "NavHistoryButton", "NavSettingsButton" };
+        { "NavCaseButton", "NavSpacesButton", "NavBatchButton", "NavShareButton", "NavAgentButton", "NavHistoryButton", "NavSettingsButton", "NavCaseManagerButton" };
     public int CurrentPage { get; private set; }
 
     public void ShowPage(int index)
     {
         CurrentPage = index;
+        var managing = index == CaseManagerPage;
+        C<Border>("QuickCaseSidebar").IsVisible = !managing;
+        C<Grid>("WorkspaceGrid").ColumnDefinitions[0].Width = new GridLength(managing ? 0 : 308);
+        if (managing) RefreshCaseManager();
         for (var i = 0; i < PageNames.Length; i++)
         {
             C<Grid>(PageNames[i]).IsVisible = i == index;
@@ -1455,7 +1461,7 @@ public partial class MainWindow : Window
         {
             var pageArg = Program.Args.FirstOrDefault(a => a.StartsWith("--screenshot-page="));
             if (pageArg is not null && int.TryParse(pageArg["--screenshot-page=".Length..], out var pageIndex))
-                ShowPage(Math.Clamp(pageIndex, 0, 6));
+                ShowPage(Math.Clamp(pageIndex, 0, PageNames.Length - 1));
             await Task.Delay(600);
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
@@ -1738,9 +1744,37 @@ public partial class MainWindow : Window
             var deleted = await DeleteCaseAsync(() => Task.FromResult(true));
             Check("deleteConfirm", !cancelled && stillThere && deleted && _db.QueryCases("待刪除案例").Count == 0);
 
-            // 導覽：七個頁面切換 + 案例點選直接開啟
+            // Standalone manager: create/filter/move/open/rename/delete a group.
+            ShowPage(CaseManagerPage);
+            Box("ManagerGroupNameBox").Text = "驗收群組";
+            SaveManagerGroup(renaming: false);
+            var managerGroupId = SelectedManagerGroup?.Id;
+            var choices = (IEnumerable<ManagerGroupChoice>)List("ManagerGroupList").ItemsSource!;
+            List("ManagerGroupList").SelectedItem = choices.Single(g => g.IsAll);
+            Box("ManagerSearchBox").Text = "自我測試登入案例";
+            var rows = (IEnumerable<ManagerCaseRow>)List("ManagerCaseList").ItemsSource!;
+            List("ManagerCaseList").SelectedItem = rows.Single(r => r.Case.Id == caseId);
+            var destinations = (IEnumerable<ManagerGroupChoice>)Combo("ManagerTargetGroupCombo").ItemsSource!;
+            Combo("ManagerTargetGroupCombo").SelectedItem = destinations.Single(g => g.Id == managerGroupId);
+            var moved = MoveManagedCase();
+            RefreshCaseManager(managerGroupId);
+            rows = (IEnumerable<ManagerCaseRow>)List("ManagerCaseList").ItemsSource!;
+            var inGroup = rows.Count() == 1 && rows.Single().Case.Id == caseId;
+            List("ManagerCaseList").SelectedItem = rows.SingleOrDefault();
+            OpenManagedCase();
+            Check("managerMoveFilterOpen", moved && inGroup && CurrentPage == 0 && _currentCaseId == caseId);
+            ShowPage(CaseManagerPage);
+            Box("ManagerGroupNameBox").Text = "已更名的驗收群組";
+            SaveManagerGroup(renaming: true);
+            var named = SelectedManagerGroup?.Name == "已更名的驗收群組";
+            var cancelledDelete = !await RemoveManagerGroupAsync(() => Task.FromResult(false));
+            var deletedGroup = await RemoveManagerGroupAsync(() => Task.FromResult(true));
+            Check("managerRenameAndRemoveGroup", named && cancelledDelete && deletedGroup && !_db.QueryCaseGroupsByCase().ContainsKey(caseId!.Value)
+                && _db.QueryCases().Any(c => c.Id == caseId) && _db.GetScript(scriptId!.Value)?.TestCaseId == caseId);
+
+            // 導覽：頁面切換 + 案例點選直接開啟
             var navOk = true;
-            for (var i = 0; i < 7; i++) { ShowPage(i); navOk &= CurrentPage == i && C<Grid>(PageNames[i]).IsVisible; }
+            for (var i = 0; i < PageNames.Length; i++) { ShowPage(i); navOk &= CurrentPage == i && C<Grid>(PageNames[i]).IsVisible; }
             ShowPage(0);
             Check("navigation", navOk);
 

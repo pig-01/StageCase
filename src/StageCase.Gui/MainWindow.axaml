@@ -78,6 +78,17 @@
       <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Padding" Value="12,7"/>
     </Style>
+    <Style Selector="ListBox.manager-list ListBoxItem:selected /template/ ContentPresenter">
+      <Setter Property="Background" Value="#DBEAFE"/>
+    </Style>
+    <Style Selector="Border.manager-row">
+      <Setter Property="Background" Value="#F5F8FC"/>
+      <Setter Property="BorderBrush" Value="#D7E0EC"/>
+    </Style>
+    <Style Selector="ListBox.manager-list ListBoxItem:selected Border.manager-row">
+      <Setter Property="Background" Value="#EFF6FF"/>
+      <Setter Property="BorderBrush" Value="#2563EB"/>
+    </Style>
   </Window.Styles>
 
   <Grid RowDefinitions="Auto,*">
@@ -99,7 +110,8 @@
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6"
                     HorizontalAlignment="Right" VerticalAlignment="Center">
-          <Button x:Name="NavCaseButton" Classes="nav" Content="▦ 案例與腳本"/>
+          <Button x:Name="NavCaseManagerButton" Classes="nav" Content="案例管理"/>
+          <Button x:Name="NavCaseButton" Classes="nav" Content="▦ 案例詳情"/>
           <Button x:Name="NavSpacesButton" Classes="nav" Content="◈ Spaces 設定"/>
           <Button x:Name="NavBatchButton" Classes="nav" Content="▶ 批量測試"/>
           <Button x:Name="NavShareButton" Classes="nav" Content="⇄ 分享與同步"/>
@@ -110,9 +122,9 @@
       </Grid>
     </Border>
 
-    <Grid Grid.Row="1" ColumnDefinitions="308,*">
+    <Grid x:Name="WorkspaceGrid" Grid.Row="1" ColumnDefinitions="308,*">
       <!-- ===== 左側：統計 + 案例清單 ===== -->
-      <Border Grid.Column="0" Background="#1B2A47" Padding="16">
+      <Border x:Name="QuickCaseSidebar" Grid.Column="0" Background="#1B2A47" Padding="16">
         <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
           <Grid Grid.Row="0" ColumnDefinitions="*,*,*" Margin="0,0,0,10">
             <Border Grid.Column="0" Background="#24365E" CornerRadius="9" Padding="10" Margin="0,0,5,0">
@@ -581,6 +593,64 @@
                 </StackPanel>
               </Border>
             </StackPanel>
+          </Grid>
+        </Grid>
+
+        <!-- 頁面 7：案例管理（群組只存在本機） -->
+        <Grid x:Name="PageCaseManager" RowDefinitions="Auto,*" IsVisible="False">
+          <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,12">
+            <StackPanel Spacing="4">
+              <TextBlock Text="案例管理" FontSize="21" FontWeight="Bold" Foreground="#172033"/>
+              <TextBlock Text="依功能或測試目的整理案例。群組不會改變測試環境，也不會隨 Git 或 JSON 同步。" TextWrapping="Wrap" Foreground="#5B6B82"/>
+            </StackPanel>
+            <Button x:Name="ManagerNewCaseButton" Grid.Column="1" Content="＋ 新增案例" Background="#2563EB" Foreground="White" Margin="12,0,0,0" VerticalAlignment="Center"/>
+          </Grid>
+          <Grid Grid.Row="1" ColumnDefinitions="280,*">
+            <Border Background="White" BorderBrush="#D7E0EC" BorderThickness="1" CornerRadius="12" Padding="14" Margin="0,0,12,0">
+              <Grid RowDefinitions="Auto,*,Auto">
+                <TextBlock Text="案例群組" FontSize="16" FontWeight="Bold" Margin="0,0,0,8"/>
+                <ListBox x:Name="ManagerGroupList" Classes="manager-list" Grid.Row="1" AutomationProperties.Name="案例群組">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate>
+                      <TextBlock Text="{Binding Label}" Margin="8,7" TextWrapping="Wrap"/>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+                <StackPanel Grid.Row="2" Spacing="7" Margin="0,10,0,0">
+                  <TextBox x:Name="ManagerGroupNameBox" Classes="field" Watermark="群組名稱，例如：登入驗收" AutomationProperties.Name="群組名稱" MaxLength="80"/>
+                  <WrapPanel>
+                    <Button x:Name="ManagerAddGroupButton" Content="新增群組" Margin="0,0,5,5"/>
+                    <Button x:Name="ManagerRenameGroupButton" Content="重新命名" Margin="0,0,5,5"/>
+                    <Button x:Name="ManagerDeleteGroupButton" Content="刪除群組" Foreground="#B91C1C" Margin="0,0,5,5"/>
+                  </WrapPanel>
+                </StackPanel>
+              </Grid>
+            </Border>
+            <Border Grid.Column="1" Background="White" BorderBrush="#D7E0EC" BorderThickness="1" CornerRadius="12" Padding="14">
+              <Grid RowDefinitions="Auto,Auto,*,Auto,Auto">
+                <TextBox x:Name="ManagerSearchBox" Classes="field" Watermark="搜尋標題、說明或標籤" AutomationProperties.Name="搜尋案例"/>
+                <TextBlock x:Name="ManagerCountText" Grid.Row="1" FontSize="12" Foreground="#5B6B82" Margin="0,8"/>
+                <ListBox x:Name="ManagerCaseList" Classes="manager-list" Grid.Row="2" AutomationProperties.Name="案例清單">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate>
+                      <Border Classes="manager-row" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,6">
+                        <StackPanel Spacing="3">
+                          <TextBlock Text="{Binding Case.Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                          <TextBlock Text="{Binding Meta}" FontSize="12" Foreground="#5B6B82" TextWrapping="Wrap"/>
+                        </StackPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+                <Grid Grid.Row="3" ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,10,0,0">
+                  <TextBlock Text="移至群組：" VerticalAlignment="Center"/>
+                  <ComboBox x:Name="ManagerTargetGroupCombo" Grid.Column="1" HorizontalAlignment="Stretch" AutomationProperties.Name="目標群組"/>
+                  <Button x:Name="ManagerMoveCaseButton" Grid.Column="2" Content="移動案例" Margin="8,0,0,0"/>
+                  <Button x:Name="ManagerOpenCaseButton" Grid.Column="3" Content="開啟案例詳情" Background="#2563EB" Foreground="White" Margin="8,0,0,0"/>
+                </Grid>
+                <TextBlock x:Name="ManagerMessageText" Grid.Row="4" TextWrapping="Wrap" Foreground="#17447B" Margin="0,8,0,0"/>
+              </Grid>
+            </Border>
           </Grid>
         </Grid>
 
