@@ -1766,11 +1766,16 @@ public partial class MainWindow : Window
             ShowPage(CaseManagerPage);
             Box("ManagerGroupNameBox").Text = "已更名的驗收群組";
             SaveManagerGroup(renaming: true);
-            var named = SelectedManagerGroup?.Name == "已更名的驗收群組";
+            Check("managerRenameGroup", SelectedManagerGroup?.Name == "已更名的驗收群組");
+            // Earlier import tests can re-create script rows. Snapshot the state immediately before deleting the group.
+            var currentScripts = _db.QueryScripts(null, caseId).Select(s => s.Id).Order().ToArray();
             var cancelledDelete = !await RemoveManagerGroupAsync(() => Task.FromResult(false));
+            Check("managerCancelGroupDelete", cancelledDelete && _db.QueryCaseGroupsByCase().TryGetValue(caseId!.Value, out var retainedGroup)
+                && retainedGroup == managerGroupId);
             var deletedGroup = await RemoveManagerGroupAsync(() => Task.FromResult(true));
-            Check("managerRenameAndRemoveGroup", named && cancelledDelete && deletedGroup && !_db.QueryCaseGroupsByCase().ContainsKey(caseId!.Value)
-                && _db.QueryCases().Any(c => c.Id == caseId) && _db.GetScript(scriptId!.Value)?.TestCaseId == caseId);
+            Check("managerRemoveGroupPreservesCaseAndScripts", deletedGroup && !_db.QueryCaseGroupsByCase().ContainsKey(caseId.Value)
+                && _db.QueryCases().Any(c => c.Id == caseId) && currentScripts.Length > 0
+                && _db.QueryScripts(null, caseId).Select(s => s.Id).Order().SequenceEqual(currentScripts));
 
             // 導覽：頁面切換 + 案例點選直接開啟
             var navOk = true;
