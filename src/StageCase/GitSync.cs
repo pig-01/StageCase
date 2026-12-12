@@ -169,58 +169,140 @@ public static class GitSync
         return result;
     }
 
-    /// <summary>
-    /// Push 流程：檢查遠端領先 → 匯出 DB 到 repo → git add → 顯示變更清單確認 → commit → push。
-    /// 不做 force push。
-    /// </summary>
+    /// <summary>先在暫存目錄產生清單，確認後才更動工作樹；不 force push。</summary>
     public static async Task<GitResult> PushAsync(Db db, string localPath, string branch,
         string commitTemplate, Func<List<string>, Task<bool>> confirmChanges, Action<string>? output)
     {
-        var status = await StatusAsync(localPath, output);
-        if (!status.IsRepo) return new GitResult(-1, "", "", status.Detail);
-        if (status.ConflictFiles.Count > 0)
-            return new GitResult(-1, "", "",
-                $"偵測到 merge conflict 檔案：{string.Join(", ", status.ConflictFiles)}。請手動解決後再 Push。");
-        if (status.Behind > 0)
-            return new GitResult(-1, "", "",
-                $"遠端已領先 {status.Behind} 個 commit，請先 Pull 拉取最新案例再 Push（不會 force push）。");
+        static GitResult Reject(string message) => new(-1, "", "", message);
 
-        var summary = CaseFileSync.ExportFolder(db, localPath);
-        output?.Invoke(summary.ToString());
-        var add = await RunGitAsync(localPath, output, "add", "spaces", "cases", "README.md");
-        if (!add.Success) return add;
+        var preview = Directory.CreateTempSubdirectory("stagecase-sync-").FullName;
+        try
+        {
+            var status = await StatusAsync(localPath, output, fetch: false);
+            if (!status.IsRepo) return Reject(status.Detail);
+            var target = string.IsNullOrWhiteSpace(branch) ? status.Branch : branch.Trim();
+            if (string.IsNullOrEmpty(target) || target != status.Branch)
+                return Reject("目前 checkout 的分支與設定不同，請先切換至同步分支。");
 
-        var staged = await RunGitAsync(localPath, null, "diff", "--cached", "--name-only");
-        var files = staged.Stdout.Replace("\r\n", "\n")
-            .Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(f => f.Trim()).ToList();
-        if (files.Count == 0)
-        {
-            output?.Invoke("沒有變更需要 commit。");
-            // 仍嘗試 push（可能有尚未推送的本機 commit）
-            return await RunGitAsync(localPath, output, "push", "origin",
-                string.IsNullOrWhiteSpace(branch) ? status.Branch : branch.Trim());
-        }
-        if (!await confirmChanges(files))
-        {
-            await RunGitAsync(localPath, output, "reset");
-            return new GitResult(-1, "", "", "使用者取消 Push，變更已取消暫存（檔案保留在本機 repo）。");
-        }
-        var message = (string.IsNullOrWhiteSpace(commitTemplate)
-                ? "chore: update StageCase test cases {date}" : commitTemplate)
-            .Replace("{date}", DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
-        var commit = await RunGitAsync(localPath, output, "commit", "-m", message);
-        if (!commit.Success)
-            return commit with
+            var clean = await CheckSyncTreeAsync(localPath);
+            if (!clean.Success) return clean;
+            var fetch = await RunGitAsync(localPath, output, "fetch", "--prune", "origin");
+            if (!fetch.Success) return fetch;
+            var head = await RunGitAsync(localPath, null, "rev-parse", "--verify", "HEAD");
+            var remote = await RunGitAsync(localPath, output, "ls-remote", "--heads", "origin", $"refs/heads/{target}");
+            if (!remote.Success) return remote;
+            var remoteHead = remote.Stdout.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+            if (remoteHead is not null && (!head.Success || remoteHead != head.Stdout.Trim()))
+                return Reject("本機與遠端分支版本不同。請先確認本機 commit 與遠端變更再同步。");
+
+            var summary = CaseFileSync.ExportFolder(db, preview, persistKeys: false);
+            var paths = SnapshotManagedFiles(localPath);
+            var candidate = SnapshotManagedFiles(preview);
+            var union = paths.Keys.Union(candidate.Keys, StringComparer.Ordinal).ToList();
+            if (union.Count != union.Distinct(StringComparer.OrdinalIgnoreCase).Count())
+                return Reject("現有與預覽路徑的大小寫不一致，請先修正同步庫。");
+            var files = union
+                .Where(path => path != "README.md" || !paths.ContainsKey(path)) // 保留既有 README
+                .Where(path => !paths.TryGetValue(path, out var old) || !candidate.TryGetValue(path, out var next) || old != next)
+                .OrderBy(path => path, StringComparer.Ordinal).ToList();
+            if (files.Count == 0) return new GitResult(0, "沒有需要同步的案例變更。", "", null);
+
+            if (!await confirmChanges(files.ToList()))
+                return Reject("使用者取消 Push，未更動工作樹或暫存區。");
+
+            clean = await CheckSyncTreeAsync(localPath);
+            if (!clean.Success) return clean;
+            var currentHead = await RunGitAsync(localPath, null, "rev-parse", "--verify", "HEAD");
+            var currentBranch = await RunGitAsync(localPath, null, "branch", "--show-current");
+            var current = SnapshotManagedFiles(localPath);
+            if (!currentBranch.Success || currentBranch.Stdout.Trim() != target || head.Success != currentHead.Success
+                || head.Stdout != currentHead.Stdout || !paths.OrderBy(x => x.Key).SequenceEqual(current.OrderBy(x => x.Key)))
+                return Reject("本機內容在預覽後已變更，請重新預覽。");
+
+            foreach (var path in files)
             {
-                Error = "commit 失敗。若是尚未設定 git 身份，請在本機執行 git config user.name / user.email 後再試。\n" + commit.Combined
-            };
-        var push = await RunGitAsync(localPath, output, "push", "-u", "origin",
-            string.IsNullOrWhiteSpace(branch) ? status.Branch : branch.Trim());
-        if (!push.Success)
-            return push with
+                var destination = Path.Combine(localPath, path);
+                if (!candidate.ContainsKey(path)) File.Delete(destination);
+                else
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                    File.Copy(Path.Combine(preview, path), destination, overwrite: true);
+                }
+            }
+            output?.Invoke(summary.ToString());
+
+            var add = await RunGitAsync(localPath, output, ["--literal-pathspecs", "add", "-A", "--", .. files]);
+            if (!add.Success) return add;
+            var message = (string.IsNullOrWhiteSpace(commitTemplate)
+                    ? "chore: update StageCase test cases {date}" : commitTemplate)
+                .Replace("{date}", DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
+            var commit = await RunGitAsync(localPath, output,
+                ["--literal-pathspecs", "commit", "--only", "-m", message, "--", .. files]);
+            if (!commit.Success) return commit;
+
+            CaseFileSync.PersistExportKeys(db, preview);
+            return await RunGitAsync(localPath, output, "push", "origin", $"HEAD:refs/heads/{target}");
+        }
+        catch (Exception ex)
+        {
+            return Reject($"同步失敗：{ex.Message}");
+        }
+        finally
+        {
+            try { Directory.Delete(preview, recursive: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    private static async Task<GitResult> CheckSyncTreeAsync(string path)
+    {
+        var status = await RunGitAsync(path, null, "status", "--porcelain", "--untracked-files=all");
+        if (!status.Success) return status;
+        if (!string.IsNullOrWhiteSpace(status.Stdout))
+            return new(-1, "", "", "本機同步庫有未提交的變更，請先處理；未更動工作樹或暫存區。");
+        var ignored = await RunGitAsync(path, null, "ls-files", "--others", "--ignored", "--exclude-standard",
+            "--", "spaces", "cases", "README.md");
+        if (!ignored.Success) return ignored;
+        return string.IsNullOrWhiteSpace(ignored.Stdout) ? status
+            : new(-1, "", "", "同步目錄有 Git 忽略的本機檔案，請先移出。");
+    }
+
+    private static Dictionary<string, string> SnapshotManagedFiles(string root)
+    {
+        var files = new Dictionary<string, string>(StringComparer.Ordinal);
+        var unique = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        void Visit(string path)
+        {
+            var attrs = File.GetAttributes(path);
+            if ((attrs & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidDataException("同步目錄不得包含符號連結。");
+            if ((attrs & FileAttributes.Directory) != 0)
             {
-                Error = "Push 失敗。請確認 repo URL、branch 與認證（HTTPS 用 git credential manager、SSH 用 SSH key）；StageCase 不儲存 token。\n" + push.Combined
-            };
-        return push;
+                foreach (var child in Directory.EnumerateFileSystemEntries(path)) Visit(child);
+                return;
+            }
+            var relative = Path.GetRelativePath(root, path);
+            var parts = relative.Split(Path.DirectorySeparatorChar);
+            var knownFile = relative == "README.md" || parts is ["spaces", _, "space.json"]
+                || parts is ["cases", _, "case.json"]
+                || (parts is ["cases", _, "scripts", _] && Path.GetExtension(relative) is ".pwcli" or ".js");
+            if (!knownFile)
+                throw new InvalidDataException($"同步目錄包含未受管理的檔案：{relative}");
+            if (!unique.Add(relative)) throw new InvalidDataException("同步目錄包含大小寫衝突的檔案路徑。");
+            using var file = File.OpenRead(path);
+            files.Add(relative, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(file)));
+        }
+        foreach (var name in new[] { "spaces", "cases", "README.md" })
+        {
+            var path = Path.Combine(root, name);
+            if (Path.Exists(path))
+            {
+                if ((name == "README.md" && Directory.Exists(path)) || (name != "README.md" && !Directory.Exists(path)))
+                    throw new InvalidDataException($"同步路徑類型不正確：{name}");
+                Visit(path);
+            }
+        }
+        return files;
     }
 }

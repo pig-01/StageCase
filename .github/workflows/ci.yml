@@ -30,6 +30,9 @@ jobs:
       - name: Build web (legacy)
         run: dotnet build src/StageCase -c Release
 
+      - name: Core regression tests
+        run: dotnet run --project tests/StageCase.Regression -c Release
+
       - name: Publish linux-x64 single-file
         run: >
           dotnet publish src/StageCase.Gui -c Release -r linux-x64
@@ -43,9 +46,10 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq xvfb
           cat > /tmp/playwright-cli-stub <<'EOF'
           #!/bin/sh
-          echo "stub: $*"
+          if [ "${1:-}" != "--raw" ]; then echo "stub: $*"; fi
           for a in "$@"; do
             if [ "$a" = "failcmd" ]; then echo "stub failure" >&2; exit 3; fi
+            if [ "$a" = "eval" ]; then printf '"https://space.test/dashboard"\n'; exit 0; fi
             if [ "$a" = "recording-stop" ]; then
               cat <<'CODE'
           await page.goto('https://example.com/login');
@@ -62,5 +66,70 @@ jobs:
           mkdir -p /tmp/selftest
           cp dist/linux-x64/StageCase /tmp/selftest/
           cd /tmp/selftest
-          timeout 180 xvfb-run -a ./StageCase --self-test --stub=/tmp/playwright-cli-stub
-          cat self-test-result.txt
+          result=0
+          timeout 180 xvfb-run -a ./StageCase --self-test --stub=/tmp/playwright-cli-stub || result=$?
+          if [[ -f self-test-result.txt ]]; then
+            cat self-test-result.txt
+          else
+            echo "::error::GUI self-test did not write self-test-result.txt (exit $result)."
+            if [[ $result -eq 0 ]]; then result=1; fi
+          fi
+          exit "$result"
+
+  playwright-cli-smoke:
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+
+      - name: Install real Playwright CLI and Chromium
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/stagecase-playwright"
+          cd "$RUNNER_TEMP/stagecase-playwright"
+          npm install --no-save --no-package-lock --ignore-scripts playwright@1.62.1
+          ./node_modules/.bin/playwright cli --help > cli-help.txt
+          grep -Fq 'playwright-cli' cli-help.txt
+          ./node_modules/.bin/playwright install --with-deps chromium
+
+      - name: Open, click, and verify the URL using the real CLI
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/stagecase-playwright"
+          export PLAYWRIGHT_MCP_EXECUTABLE_PATH
+          PLAYWRIGHT_MCP_EXECUTABLE_PATH=$(node -p 'require("playwright").chromium.executablePath()')
+          test -x "$PLAYWRIGHT_MCP_EXECUTABLE_PATH"
+
+          mkdir -p fixture
+          printf '%s\n' '<!doctype html><title>StageCase smoke</title><a href="/dashboard.html">Continue</a>' > fixture/index.html
+          printf '%s\n' '<!doctype html><title>Dashboard</title><h1>Dashboard</h1>' > fixture/dashboard.html
+          python3 -u -m http.server 4173 --bind 127.0.0.1 --directory fixture > fixture-server.log 2>&1 &
+          server_pid=$!
+          pw() { timeout 30 ./node_modules/.bin/playwright cli -s=stagecase-ci "$@"; }
+          cleanup() {
+            pw close >/dev/null 2>&1 || true
+            kill "$server_pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          base=http://127.0.0.1:4173
+          if ! curl --fail --silent --show-error --retry 5 --retry-connrefused --retry-delay 1 --max-time 3 "$base/" >/dev/null; then
+            cat fixture-server.log
+            exit 1
+          fi
+          # This job has no repository checkout or secrets and visits only its loopback fixture.
+          # The hosted Ubuntu runner blocks the Chromium user-namespace sandbox.
+          printf '%s\n' '{"browser":{"launchOptions":{"chromiumSandbox":false}}}' > smoke-config.json
+          pw open "$base/" --config=smoke-config.json
+          pw click "getByRole('link', { name: 'Continue' })"
+          actual=$(pw --raw eval location.href)
+          expected=$(node -p 'JSON.stringify(process.argv[1])' "$base/dashboard.html")
+          if [[ "$actual" != "$expected" ]]; then
+            printf 'Expected URL %s, got %s\n' "$expected" "$actual" >&2
+            exit 1
+          fi
+          echo "PASS: real Playwright CLI opened the page, clicked Continue, and returned the expected URL."

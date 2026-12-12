@@ -138,6 +138,21 @@ playwright-cli snapshot
 - 刪除 Space：帳號組一併刪除，使用它的案例保留並改為未指定 Space。
 - 腳本用了 `{{USERNAME}}` / `{{PASSWORD}}` 但未選帳號組時，執行前會明確提示。
 
+### 測試結果與網址斷言
+
+在命令型腳本中加入 `assert-url <完整網址>`，用目前頁面的網址驗證操作結果。例如登入後應進到儀表板：
+
+```text
+playwright-cli click "getByRole('button', { name: 'Login' })"
+assert-url {{DOMAIN}}/dashboard
+```
+
+網址必須符合預期（含路徑、查詢參數與結尾斜線）。內部使用支援 `--raw eval` 的 playwright-cli。如果登入採非同步導頁，請先等待登入後的畫面就緒，再比對網址。網址斷言的實際值不會寫入執行紀錄。
+
+- **通過**：腳本含已執行且通過的 `assert-url`，沒有失敗指令或未轉換的錄製步驟。
+- **待確認**：指令順利執行，但沒有 StageCase 可辨識的斷言，或仍留有 `# [未轉換]`。任意 JavaScript 腳本成功執行也不會自動算驗證通過。
+- **失敗**：指令或斷言失敗。批量報告會另外顯示待確認數量，不灌入通過數。
+
 ## 🎬 錄製產生指令
 
 在案例頁的錄製區輸入起始 URL（預設帶入所選 Space 的 Domain）→
@@ -188,7 +203,7 @@ README.md                              # 自動產生的格式說明
 ```
 
 slug 首次匯出時產生並存回 DB，改標題不換路徑；匯入衝突可選
-**覆蓋 / 略過 / 另存新案例**，完成後顯示新增/更新/略過/失敗摘要。
+**覆蓋 / 略過 / 另存新案例**，完成後顯示新增/更新/略過/失敗摘要。覆蓋前先驗證該案例的腳本；缺檔或寫入失敗不會清掉原案例。
 
 ## 🐙 共用 Git Repository 同步（GitHub / GitLab）
 
@@ -207,7 +222,7 @@ git clone git@gitlab.com:<group>/<repo>.git
 ```
 
 - 認證交給 **git credential manager / SSH key**，App 不儲存 token 或密碼。
-- Push 前檢查遠端是否領先並列出變更檔案確認，**不 force push**。
+- Push 前要求本機同步庫乾淨且分支一致，先在暫存目錄預覽變更清單；取消不動工作樹或 Git 暫存區。保留既有 README，**不 force push**。
 - merge conflict 時停止並顯示衝突檔案與處理指引，不自動亂解。
 
 ## ✦ Agent 整合：CLI + Skill + 終端機開啟

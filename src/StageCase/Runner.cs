@@ -79,6 +79,9 @@ public sealed class Runner
         var output = new StringBuilder(); var error = "";
         var resolved = CliResolver.Resolve(settings.PlaywrightCliPath);
         bool ok = true;
+        bool verified = false;
+        var hasUnconverted = script.ScriptType != "run-code" && script.Content.Split('\n')
+            .Any(line => line.TrimStart().StartsWith("# [未轉換]", StringComparison.Ordinal));
         var missingVars = new[] { "USERNAME", "PASSWORD", "SECRET" }
             .Where(v => script.Content.Contains("{{" + v + "}}") &&
                         (variables is null || !variables.TryGetValue(v, out var val) || string.IsNullOrEmpty(val)))
@@ -107,7 +110,7 @@ public sealed class Runner
                 steps.Add(InsertStep(runId, 1, "(空腳本)", null, "", error, 0, "失敗"));
             }
             int order = 0;
-            foreach (var (display, args) in commands)
+            foreach (var (display, args, expectedUrl) in commands)
             {
                 order++;
                 if (cancellationToken.IsCancellationRequested)
@@ -118,7 +121,7 @@ public sealed class Runner
                     break;
                 }
                 progress?.Invoke($"$ {Redact(display, variables)}");
-                var step = await ExecuteStepAsync(runId, order, display, resolved.Exe, resolved.PrefixArgs.Concat(args).ToList(), settings, variables, cancellationToken);
+                var step = await ExecuteStepAsync(runId, order, display, resolved.Exe, resolved.PrefixArgs.Concat(args).ToList(), settings, variables, cancellationToken, expectedUrl);
                 steps.Add(step);
                 output.AppendLine($"$ {Redact(display, variables)}");
                 if (!string.IsNullOrEmpty(step.Stdout)) output.AppendLine(step.Stdout.TrimEnd());
@@ -127,11 +130,20 @@ public sealed class Runner
                 progress?.Invoke(output.ToString().TrimEnd().Split('\n').Last());
                 if (!string.IsNullOrEmpty(step.Stdout)) progress?.Invoke(Redact(step.Stdout.TrimEnd(), variables));
                 if (!string.IsNullOrEmpty(step.Stderr)) progress?.Invoke(Redact(step.Stderr.TrimEnd(), variables));
-                if (step.Status != "通過") { ok = false; error = step.Stderr; break; } // 失敗即停止後續指令
+                if (step.Status != "通過") { ok = false; error = step.Stderr; break; }
+                verified |= expectedUrl is not null;
             }
         }
         sw.Stop();
-        var status = ok ? "通過" : (cancellationToken.IsCancellationRequested ? "已取消" : "失敗");
+        var status = cancellationToken.IsCancellationRequested ? "已取消"
+            : !ok ? "失敗" : verified && !hasUnconverted ? "通過" : "待確認";
+        if (status == "待確認")
+        {
+            error = hasUnconverted ? "有未轉換的錄製步驟，請補上或確認後移除註解。"
+                : "指令已執行，但沒有執行 StageCase 可辨識的斷言（assert-url）。";
+            output.AppendLine(error);
+            progress?.Invoke(error);
+        }
         using (var c = _db.Open())
         {
             using var cmd = c.CreateCommand();
@@ -149,13 +161,13 @@ public sealed class Runner
             sw.ElapsedMilliseconds, output.ToString(), error ?? "", steps);
     }
 
-    private List<(string Display, List<string> Args)> BuildCommands(ScriptItem script, AppSettings settings, IReadOnlyDictionary<string, string>? variables)
+    private List<(string Display, List<string> Args, string? ExpectedUrl)> BuildCommands(ScriptItem script, AppSettings settings, IReadOnlyDictionary<string, string>? variables)
     {
-        var list = new List<(string, List<string>)>();
+        var list = new List<(string, List<string>, string?)>();
         if (string.Equals(script.ScriptType, "run-code", StringComparison.OrdinalIgnoreCase))
         {
             var code = Substitute(script.Content.Trim(), settings, variables);
-            if (code.Length > 0) list.Add(($"playwright-cli run-code \"{Truncate(code, 120)}\"", new List<string> { "run-code", code }));
+            if (code.Length > 0) list.Add(($"playwright-cli run-code \"{Truncate(code, 120)}\"", new List<string> { "run-code", code }, null));
             return list;
         }
         foreach (var raw in script.Content.Replace("\r\n", "\n").Split('\n'))
@@ -168,7 +180,12 @@ public sealed class Runner
                 tokens.RemoveAt(0);
             if (tokens.Count == 0) continue;
             var displayArgs = line.StartsWith("playwright-cli") ? line["playwright-cli".Length..].Trim() : line;
-            list.Add(($"playwright-cli {displayArgs}", tokens));
+            if (tokens[0] == "assert-url")
+            {
+                var expected = tokens.Count == 2 ? tokens[1] : "";
+                list.Add(("assert-url (檢查目前頁面網址)", ["--raw", "eval", "location.href"], expected));
+            }
+            else list.Add(($"playwright-cli {displayArgs}", tokens, null));
         }
         return list;
     }
@@ -213,10 +230,13 @@ public sealed class Runner
         return new RunStep(id, runId, order, command, exit, stdout, stderr, ms, status);
     }
 
-    private async Task<RunStep> ExecuteStepAsync(long runId, int order, string display, string exe, List<string> args, AppSettings settings, IReadOnlyDictionary<string, string>? variables, CancellationToken cancellationToken)
+    private async Task<RunStep> ExecuteStepAsync(long runId, int order, string display, string exe, List<string> args, AppSettings settings, IReadOnlyDictionary<string, string>? variables, CancellationToken cancellationToken, string? expectedUrl)
     {
         var sw = Stopwatch.StartNew();
         display = Redact(display, variables);
+        if (expectedUrl is not null && (!Uri.TryCreate(expectedUrl, UriKind.Absolute, out var expectedUri)
+            || expectedUri.Scheme is not ("http" or "https")))
+            return InsertStep(runId, order, display, null, "", "assert-url 需要一個完整的 HTTP(S) 網址。", 0, "失敗");
         var workDir = string.IsNullOrWhiteSpace(settings.WorkingDirectory) ? Directory.GetCurrentDirectory() : settings.WorkingDirectory;
         if (!Directory.Exists(workDir))
             return InsertStep(runId, order, display, null, "", $"工作目錄不存在：{workDir}（請到設定頁修正）", 0, "失敗");
@@ -260,12 +280,23 @@ public sealed class Runner
                 try { proc.Kill(entireProcessTree: true); } catch { }
                 sw.Stop();
                 var cancelled = cancellationToken.IsCancellationRequested;
-                return InsertStep(runId, order, display, null, Redact(await Safe(outTask), variables),
+                return InsertStep(runId, order, display, null, expectedUrl is null ? Redact(await Safe(outTask), variables) : "",
                     cancelled ? "使用者取消執行，已終止程序。" : $"執行逾時（{settings.TimeoutSeconds} 秒），已終止程序。",
                     sw.ElapsedMilliseconds, cancelled ? "已取消" : "失敗");
             }
             sw.Stop();
-            var stdout = Redact(await outTask, variables); var stderr = Redact(await errTask, variables);
+            var rawOut = await outTask;
+            var rawErr = await errTask;
+            if (expectedUrl is not null)
+            {
+                var matched = proc.ExitCode == 0 && string.IsNullOrWhiteSpace(rawErr)
+                    && UrlAssertionMatches(expectedUrl, rawOut);
+                // URLs can contain session data; persist only the comparison result.
+                return InsertStep(runId, order, display, proc.ExitCode, "",
+                    matched ? "" : "網址斷言未通過，或瀏覽器沒有回傳可驗證的網址。",
+                    sw.ElapsedMilliseconds, matched ? "通過" : "失敗");
+            }
+            var stdout = Redact(rawOut, variables); var stderr = Redact(rawErr, variables);
             var status = proc.ExitCode == 0 ? "通過" : "失敗";
             return InsertStep(runId, order, display, proc.ExitCode, stdout, stderr, sw.ElapsedMilliseconds, status);
         }
@@ -275,5 +306,16 @@ public sealed class Runner
             return InsertStep(runId, order, display, null, "", $"無法啟動 playwright-cli：{ex.Message}。請確認已安裝（npm install -g @playwright/cli@latest）或到設定頁指定正確路徑。", sw.ElapsedMilliseconds, "失敗");
         }
     }
+    internal static bool UrlAssertionMatches(string expected, string output)
+    {
+        var actual = output.Trim();
+        if (actual.StartsWith('"'))
+        {
+            try { actual = System.Text.Json.JsonSerializer.Deserialize<string>(actual) ?? ""; }
+            catch (System.Text.Json.JsonException) { return false; }
+        }
+        return string.Equals(expected, actual, StringComparison.Ordinal);
+    }
+
     private static async Task<string> Safe(Task<string> t) { try { return await t.WaitAsync(TimeSpan.FromSeconds(2)); } catch { return ""; } }
 }
