@@ -18,8 +18,9 @@ SIZE=$(stat -c%s "$TMP/NotoSansTC-var.ttf" 2>/dev/null || stat -f%z "$TMP/NotoSa
 if [ "$SIZE" -lt 1000000 ]; then echo "Downloaded font too small: $SIZE bytes" >&2; exit 1; fi
 python3 -m pip install --quiet --disable-pip-version-check fonttools 2>/dev/null || true
 if python3 -c "import fontTools" 2>/dev/null; then
-  python3 -m fontTools.varLib.instancer "$TMP/NotoSansTC-var.ttf" wght=400 -o "$FONT_DIR/NotoSansTC-Regular.ttf"
-  python3 -m fontTools.varLib.instancer "$TMP/NotoSansTC-var.ttf" wght=700 -o "$FONT_DIR/NotoSansTC-Bold.ttf"
+  # Update the internal names too: PdfSharpCore caches fonts by name, not filename.
+  python3 -m fontTools.varLib.instancer "$TMP/NotoSansTC-var.ttf" wght=400 --update-name-table -o "$FONT_DIR/NotoSansTC-Regular.ttf"
+  python3 -m fontTools.varLib.instancer "$TMP/NotoSansTC-var.ttf" wght=700 --update-name-table -o "$FONT_DIR/NotoSansTC-Bold.ttf"
 else
   echo "fonttools unavailable; using variable font for both weights."
   cp "$TMP/NotoSansTC-var.ttf" "$FONT_DIR/NotoSansTC-Regular.ttf"
