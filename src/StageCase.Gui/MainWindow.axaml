@@ -171,13 +171,15 @@
 
         <!-- 頁面 0：案例與腳本 -->
         <Grid x:Name="PageCase" RowDefinitions="Auto,*,196">
-          <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,10">
+          <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto" Margin="0,0,0,10">
             <StackPanel Spacing="2">
               <TextBlock x:Name="DetailTitle" Text="StageCase" FontSize="22" FontWeight="Bold" Foreground="#172033"/>
+              <TextBlock x:Name="CaseTargetText" TextWrapping="Wrap" FontSize="13" FontWeight="SemiBold" Foreground="#17447B"/>
               <TextBlock x:Name="MessageText" Text="" FontSize="12" Foreground="#5B6B82" TextWrapping="Wrap"/>
             </StackPanel>
-            <Button x:Name="CancelRunButton" Grid.Column="1" Content="取消執行" CornerRadius="8" Padding="14,10" FontWeight="Bold" IsEnabled="False" Margin="0,0,8,0" VerticalAlignment="Center"/>
-            <Button x:Name="RunButton" Grid.Column="2" Content="▶ 執行腳本" Background="#2563EB" Foreground="White" CornerRadius="8" Padding="18,11" FontSize="15" FontWeight="Bold" VerticalAlignment="Center"/>
+            <Button x:Name="OpenRecordTabButton" Grid.Column="1" Content="錄製腳本" Padding="12,8" Margin="0,0,8,0" VerticalAlignment="Center"/>
+            <Button x:Name="CancelRunButton" Grid.Column="2" Content="取消執行" CornerRadius="8" Padding="14,10" FontWeight="Bold" IsEnabled="False" Margin="0,0,8,0" VerticalAlignment="Center"/>
+            <Button x:Name="RunButton" Grid.Column="3" Content="▶ 試跑（不儲存）" Background="#2563EB" Foreground="White" CornerRadius="8" Padding="18,11" FontSize="15" FontWeight="Bold" VerticalAlignment="Center"/>
           </Grid>
 
           <Grid Grid.Row="1" ColumnDefinitions="348,*">
@@ -189,7 +191,7 @@
                   <Button x:Name="DeleteCaseButton" Grid.Column="1" Content="刪除" Foreground="#B91C1C" CornerRadius="7" Padding="11,7" Margin="0,0,8,0"/>
                   <Button x:Name="SaveCaseButton" Grid.Column="2" Content="儲存案例" Background="#0F766E" Foreground="White" CornerRadius="7" Padding="13,7" FontWeight="Bold"/>
                 </Grid>
-                <StackPanel Grid.Row="1" Spacing="9">
+                <ScrollViewer Grid.Row="1"><StackPanel Spacing="9">
                   <StackPanel><TextBlock Classes="label" Text="標題"/><TextBox x:Name="CaseTitleBox" Classes="field" Watermark="案例標題"/></StackPanel>
                   <StackPanel><TextBlock Classes="label" Text="說明"/><TextBox x:Name="CaseDescBox" Classes="field" AcceptsReturn="True" Height="66" TextWrapping="Wrap" Watermark="案例說明"/></StackPanel>
                   <Grid ColumnDefinitions="*,*">
@@ -200,7 +202,7 @@
                   <StackPanel><TextBlock Classes="label" Text="Space（環境 / 公用 Domain）"/><ComboBox x:Name="CaseSpaceCombo" HorizontalAlignment="Stretch"/></StackPanel>
                   <StackPanel><TextBlock Classes="label" Text="帳號組（{{USERNAME}} / {{PASSWORD}}）"/><ComboBox x:Name="CaseCredentialCombo" HorizontalAlignment="Stretch"/></StackPanel>
                   <TextBlock x:Name="CaseDomainText" FontSize="12" Foreground="#5B6B82" TextWrapping="Wrap"/>
-                </StackPanel>
+                </StackPanel></ScrollViewer>
               </Grid>
             </Border>
 
@@ -218,12 +220,21 @@
                   <StackPanel Grid.Column="1" Margin="0,0,8,0"><TextBlock Classes="label" Text="類型"/><ComboBox x:Name="ScriptTypeBox" HorizontalAlignment="Stretch"/></StackPanel>
                   <StackPanel Grid.Column="2"><TextBlock Classes="label" Text="版本備註"/><TextBox x:Name="ScriptVersionBox" Classes="field" Watermark="v1"/></StackPanel>
                 </Grid>
-                <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" Margin="0,0,0,9">
+                <StackPanel Grid.Row="2" Spacing="6" Margin="0,0,0,9">
+                  <TextBlock x:Name="DraftStatusText" FontSize="12" Foreground="#5B6B82" TextWrapping="Wrap"/>
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBox x:Name="ExpectedUrlBox" Classes="field" Watermark="預期網址，例如 https://test.example.com/dashboard"
+                             AutomationProperties.Name="預期網址"/>
+                    <Button x:Name="AddUrlCheckButton" Grid.Column="1" Content="新增網址驗證" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                  </Grid>
+                  <TextBlock x:Name="UrlCheckStatusText" FontSize="12" Foreground="#5B6B82" TextWrapping="Wrap"/>
+                  <WrapPanel>
                   <TextBlock Text="插入變數：" FontSize="12" Foreground="#5B6B82" VerticalAlignment="Center"/>
                   <Button x:Name="InsertDomainButton" Content="{}{{DOMAIN}}" CornerRadius="7" Padding="10,5" FontSize="12"/>
                   <Button x:Name="InsertBaseUrlButton" Content="{}{{BASE_URL}}" CornerRadius="7" Padding="10,5" FontSize="12"/>
                   <Button x:Name="InsertUsernameButton" Content="{}{{USERNAME}}" CornerRadius="7" Padding="10,5" FontSize="12"/>
                   <Button x:Name="InsertPasswordButton" Content="{}{{PASSWORD}}" CornerRadius="7" Padding="10,5" FontSize="12"/>
+                  </WrapPanel>
                 </StackPanel>
                 <TextBox x:Name="ScriptBox" Grid.Row="3" AcceptsReturn="True" TextWrapping="NoWrap"
                          FontFamily="Noto Sans Mono CJK TC, Consolas, monospace" FontSize="14"
@@ -234,15 +245,18 @@
           </Grid>
 
           <!-- 下方頁簽：輸出 / 錄製 / 工作階段變數 -->
-          <TabControl Grid.Row="2" Margin="0,8,0,0">
+          <TabControl x:Name="CaseToolTabs" Grid.Row="2" Margin="0,8,0,0">
             <TabItem Header="執行輸出">
               <Grid RowDefinitions="Auto,*">
-                <TextBlock x:Name="RunState" Grid.Row="0" Text="尚未執行" FontSize="12" Foreground="#5B6B82" Margin="2,4,0,6"/>
+                <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="2,4,0,6">
+                  <TextBlock x:Name="RunState" Text="尚未執行" FontSize="12" Foreground="#5B6B82" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                  <Button x:Name="ApplyRecordingButton" Grid.Column="1" Content="套用到草稿" IsVisible="False" IsEnabled="False" Margin="8,0,0,0"/>
+                </Grid>
                 <TextBox x:Name="OutputBox" Grid.Row="1" Classes="output" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
-                         Text="按下「執行腳本」後，每條指令的結果會逐行顯示在這裡，並寫入執行歷史。"/>
+                         Text="試跑只執行編輯器內容，不會儲存或覆蓋案例與腳本。每步結果會寫入執行歷史。"/>
               </Grid>
             </TabItem>
-            <TabItem Header="錄製">
+            <TabItem Header="錄製與預覽">
               <Border Background="White" BorderBrush="#D7E0EC" BorderThickness="1" CornerRadius="12" Padding="14" Margin="0,6,0,0">
                 <StackPanel Spacing="10">
                   <Grid ColumnDefinitions="*,Auto">
@@ -250,11 +264,11 @@
                     <TextBlock x:Name="RecordState" Grid.Column="1" Text="尚未錄製" FontSize="13" Foreground="#5B6B82" VerticalAlignment="Center"/>
                   </Grid>
                   <Grid ColumnDefinitions="*,Auto,Auto">
-                    <TextBox x:Name="RecordUrlBox" Classes="field" Text="https://example.com" Watermark="起始 URL"/>
+                    <TextBox x:Name="RecordUrlBox" Classes="field" Watermark="錄製起始網址" AutomationProperties.Name="錄製起始網址"/>
                     <Button x:Name="StartRecordButton" Grid.Column="1" Content="● 開始錄製" Background="#DC2626" Foreground="White" CornerRadius="7" Padding="14,8" FontWeight="Bold" Margin="10,0,0,0"/>
                     <Button x:Name="StopRecordButton" Grid.Column="2" Content="■ 停止錄製" Background="#374151" Foreground="White" CornerRadius="7" Padding="14,8" FontWeight="Bold" Margin="8,0,0,0" IsEnabled="False"/>
                   </Grid>
-                  <TextBlock Text="開始錄製會開啟瀏覽器，操作後按停止，指令會填入上方腳本編輯區；密碼/token 會自動遮罩為 {{PASSWORD}} / {{SECRET}}。" FontSize="12" Foreground="#5B6B82" TextWrapping="Wrap"/>
+                  <TextBlock Text="停止後會顯示錄製預覽，再由你決定是否套用到目前草稿。" FontSize="12" Foreground="#5B6B82" TextWrapping="Wrap"/>
                 </StackPanel>
               </Border>
             </TabItem>

@@ -47,6 +47,12 @@ async Task RunOutcomes()
         "Click exit code does not hide a URL mismatch.");
     var verified = script with { Content = "click login\nassert-url https://example.test/login" };
     Check((await runner.RunScriptAsync(verified)).Status == "通過", "Matching assertion passes.");
+    var trial = await runner.RunScriptAsync(verified with { Id = 0, Name = "試跑" });
+    var storedTrial = db.GetRun(trial.Id);
+    Check(trial.Status == "通過" && trial.ScriptId is null && storedTrial?.ScriptId is null &&
+        storedTrial?.TestCaseId == cid && db.QueryScripts(null, cid).Count == 1 &&
+        db.GetScript(scriptId)?.Content == script.Content,
+        "Draft trial is recorded against the case without saving or updating a script.");
     var incomplete = verified with { Content = verified.Content + "\n# [未轉換] expect(...)" };
     Check((await runner.RunScriptAsync(incomplete)).Status == "待確認", "Unconverted assertions are not silently cleared.");
 }
