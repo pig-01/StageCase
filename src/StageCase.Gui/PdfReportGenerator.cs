@@ -194,9 +194,10 @@ public static class PdfReportGenerator
             ("通過", batch.PassedCases.ToString(), Green),
             ("失敗", batch.FailedCases.ToString(), Red),
             ("已取消", batch.CancelledCases.ToString(), Gray),
+            ("待確認", batch.PendingCases.ToString(), Orange),
             ("通過率", $"{passRate:0.#}%", Orange),
         };
-        var boxW = (w.ContentWidth - 4 * 10) / 5;
+        var boxW = (w.ContentWidth - (boxes.Length - 1) * 10) / boxes.Length;
         for (int i = 0; i < boxes.Length; i++)
         {
             var x = PageWriter.Margin + i * (boxW + 10);
@@ -212,10 +213,10 @@ public static class PdfReportGenerator
         w.Text("結果分佈", 12, Dark, bold: true); w.Y += 22;
         var barX = PageWriter.Margin + 70;
         var barW = w.ContentWidth - 150;
-        var maxCount = Math.Max(1, Math.Max(batch.PassedCases, Math.Max(batch.FailedCases, batch.CancelledCases)));
+        var maxCount = new[] { 1, batch.PassedCases, batch.FailedCases, batch.CancelledCases, batch.PendingCases }.Max();
         foreach (var (label, count, color) in new[]
         {
-            ("通過", batch.PassedCases, Green), ("失敗", batch.FailedCases, Red), ("已取消", batch.CancelledCases, Gray)
+            ("通過", batch.PassedCases, Green), ("失敗", batch.FailedCases, Red), ("已取消", batch.CancelledCases, Gray), ("待確認", batch.PendingCases, Orange)
         })
         {
             w.Ensure(24);
@@ -335,9 +336,9 @@ public static class PdfReportGenerator
         }
         return groups.Select(g =>
         {
-            var result = g.Items.Any(i => i.Result == "失敗") ? "失敗"
-                : g.Items.All(i => i.Result == "已取消") ? "已取消"
-                : g.Items.Any(i => i.Result == "已取消") ? "已取消"
+            var result = g.Items.Any(i => i.Result == "已取消") ? "已取消"
+                : g.Items.Any(i => i.Result == "失敗") ? "失敗"
+                : g.Items.Any(i => i.Result == "待確認") ? "待確認"
                 : "通過";
             return g with { Result = result, DurationMs = g.Items.Sum(i => i.DurationMs) };
         }).ToList();
@@ -347,6 +348,7 @@ public static class PdfReportGenerator
     {
         "通過" => Green,
         "失敗" => Red,
+        "待確認" => Orange,
         _ => Gray
     };
 

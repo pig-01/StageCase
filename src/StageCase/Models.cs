@@ -22,7 +22,10 @@ public record ImportData(List<TestCase>? TestCases, List<ScriptItem>? Scripts,
 
 // 批量測試：一個 Space 內多案例依序執行，結果關聯既有 runs 歷史。
 public record BatchRun(long Id, long? SpaceId, string SpaceName, string Domain, string StartedAt, string? FinishedAt,
-    string Status, int TotalCases, int PassedCases, int FailedCases, int CancelledCases, long DurationMs);
+    string Status, int TotalCases, int PassedCases, int FailedCases, int CancelledCases, long DurationMs)
+{
+    public int PendingCases => Status == "執行中" ? 0 : Math.Max(0, TotalCases - PassedCases - FailedCases - CancelledCases);
+}
 public record BatchRunItem(long Id, long BatchRunId, long? TestCaseId, string CaseTitle, string CredentialLabel,
     long? ScriptId, string ScriptName, long? RunId, string Result, long DurationMs, string Note);
-public record BatchProgress(int CurrentCase, int TotalCases, string CaseTitle, int Passed, int Failed, int Cancelled, string Message);
+public record BatchProgress(int CurrentCase, int TotalCases, string CaseTitle, int Passed, int Failed, int Cancelled, string Message, int Pending = 0);

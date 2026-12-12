@@ -243,9 +243,16 @@ public sealed class Db
 
     public long CreateCase(TestCaseInput input)
     {
+        using var c = Open();
+        return CreateCase(c, null, input);
+    }
+
+    private long CreateCase(SqliteConnection c, SqliteTransaction? tx, TestCaseInput input)
+    {
         if (string.IsNullOrWhiteSpace(input.Title)) throw new ArgumentException("標題不可空白");
-        var (spaceId, credentialId) = ValidateCaseSpace(input);
-        using var c = Open(); using var cmd = c.CreateCommand();
+        var (spaceId, credentialId) = tx is null ? ValidateCaseSpace(input) : (input.SpaceId, input.CredentialId);
+        using var cmd = c.CreateCommand();
+        cmd.Transaction = tx;
         cmd.CommandText = "INSERT INTO test_cases(title,description,priority,tags,status,created_at,updated_at,space_id,credential_id) VALUES($t,$d,$p,$tg,$s,$n,$n,$sid,$cid); SELECT last_insert_rowid();";
         cmd.Parameters.AddWithValue("$sid", (object?)spaceId ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$cid", (object?)credentialId ?? DBNull.Value);
@@ -258,9 +265,16 @@ public sealed class Db
 
     public bool UpdateCase(long id, TestCaseInput input)
     {
+        using var c = Open();
+        return UpdateCase(c, null, id, input);
+    }
+
+    private bool UpdateCase(SqliteConnection c, SqliteTransaction? tx, long id, TestCaseInput input)
+    {
         if (string.IsNullOrWhiteSpace(input.Title)) throw new ArgumentException("標題不可空白");
-        var (spaceId, credentialId) = ValidateCaseSpace(input);
-        using var c = Open(); using var cmd = c.CreateCommand();
+        var (spaceId, credentialId) = tx is null ? ValidateCaseSpace(input) : (input.SpaceId, input.CredentialId);
+        using var cmd = c.CreateCommand();
+        cmd.Transaction = tx;
         cmd.CommandText = "UPDATE test_cases SET title=$t,description=$d,priority=$p,tags=$tg,status=$s,updated_at=$n,space_id=$sid,credential_id=$cid WHERE id=$id";
         cmd.Parameters.AddWithValue("$sid", (object?)spaceId ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$cid", (object?)credentialId ?? DBNull.Value);
@@ -269,6 +283,41 @@ public sealed class Db
         cmd.Parameters.AddWithValue("$tg", input.Tags ?? ""); cmd.Parameters.AddWithValue("$s", string.IsNullOrWhiteSpace(input.Status) ? "啟用" : input.Status);
         cmd.Parameters.AddWithValue("$n", Now()); cmd.Parameters.AddWithValue("$id", id);
         return cmd.ExecuteNonQuery() > 0;
+    }
+
+    internal long SaveImportedCase(long? existingId, TestCaseInput input, string syncKey, bool newCopy,
+        IReadOnlyList<ScriptInput> scripts)
+    {
+        var (spaceId, credentialId) = ValidateCaseSpace(input);
+        input = input with { SpaceId = spaceId, CredentialId = credentialId };
+        using var c = Open();
+        using var tx = c.BeginTransaction();
+        long id;
+        if (existingId is long existing)
+        {
+            if (!UpdateCase(c, tx, existing, input))
+                throw new InvalidOperationException("案例已不存在，請重新匯入。");
+            id = existing;
+            using var delete = c.CreateCommand();
+            delete.Transaction = tx;
+            delete.CommandText = "DELETE FROM scripts WHERE test_case_id=$id";
+            delete.Parameters.AddWithValue("$id", id);
+            delete.ExecuteNonQuery();
+        }
+        else
+        {
+            id = CreateCase(c, tx, input);
+            using var key = c.CreateCommand();
+            key.Transaction = tx;
+            key.CommandText = "UPDATE test_cases SET sync_key=$key WHERE id=$id";
+            key.Parameters.AddWithValue("$key", newCopy ? $"{syncKey}-copy-{id}" : syncKey);
+            key.Parameters.AddWithValue("$id", id);
+            key.ExecuteNonQuery();
+        }
+        foreach (var script in scripts)
+            CreateScript(c, tx, script with { TestCaseId = id });
+        tx.Commit();
+        return id;
     }
 
     public bool DeleteCase(long id)
@@ -293,8 +342,15 @@ public sealed class Db
 
     public long CreateScript(ScriptInput input)
     {
+        using var c = Open();
+        return CreateScript(c, null, input);
+    }
+
+    private long CreateScript(SqliteConnection c, SqliteTransaction? tx, ScriptInput input)
+    {
         if (string.IsNullOrWhiteSpace(input.Name)) throw new ArgumentException("腳本名稱不可空白");
-        using var c = Open(); using var cmd = c.CreateCommand();
+        using var cmd = c.CreateCommand();
+        cmd.Transaction = tx;
         cmd.CommandText = "INSERT INTO scripts(test_case_id,name,script_type,content,version_note,created_at,updated_at) VALUES($cid,$n,$t,$ct,$v,$now,$now); SELECT last_insert_rowid();";
         cmd.Parameters.AddWithValue("$cid", (object?)input.TestCaseId ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$n", input.Name.Trim());

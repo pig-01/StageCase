@@ -30,6 +30,9 @@ jobs:
       - name: Build web (legacy)
         run: dotnet build src/StageCase -c Release
 
+      - name: Core regression tests
+        run: dotnet run --project tests/StageCase.Regression -c Release
+
       - name: Publish linux-x64 single-file
         run: >
           dotnet publish src/StageCase.Gui -c Release -r linux-x64
@@ -43,9 +46,10 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq xvfb
           cat > /tmp/playwright-cli-stub <<'EOF'
           #!/bin/sh
-          echo "stub: $*"
+          if [ "${1:-}" != "--raw" ]; then echo "stub: $*"; fi
           for a in "$@"; do
             if [ "$a" = "failcmd" ]; then echo "stub failure" >&2; exit 3; fi
+            if [ "$a" = "eval" ]; then printf '"https://space.test/dashboard"\n'; exit 0; fi
             if [ "$a" = "recording-stop" ]; then
               cat <<'CODE'
           await page.goto('https://example.com/login');

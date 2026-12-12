@@ -54,7 +54,7 @@ public sealed class BatchRunner
     {
         var sw = Stopwatch.StartNew();
         var batchId = _db.CreateBatchRun(space.Id, space.Name, space.Domain, cases.Count);
-        int passed = 0, failed = 0, cancelled = 0;
+        int passed = 0, failed = 0, cancelled = 0, pending = 0;
 
         for (int i = 0; i < cases.Count; i++)
         {
@@ -64,23 +64,24 @@ public sealed class BatchRunner
             {
                 cancelled++;
                 _db.AddBatchItem(batchId, testCase.Id, testCase.Title, credentialLabel, null, "", null, "已取消", 0, "批量測試已取消，未執行");
-                progress?.Invoke(new BatchProgress(i + 1, cases.Count, testCase.Title, passed, failed, cancelled, "已取消"));
+                progress?.Invoke(new BatchProgress(i + 1, cases.Count, testCase.Title, passed, failed, cancelled, "已取消", pending));
                 continue;
             }
 
-            progress?.Invoke(new BatchProgress(i + 1, cases.Count, testCase.Title, passed, failed, cancelled, "執行中"));
+            progress?.Invoke(new BatchProgress(i + 1, cases.Count, testCase.Title, passed, failed, cancelled, "執行中", pending));
             var scripts = _db.QueryScripts(null, testCase.Id).OrderBy(s => s.Id).ToList();
             if (scripts.Count == 0)
             {
                 failed++;
                 _db.AddBatchItem(batchId, testCase.Id, testCase.Title, credentialLabel, null, "", null, "失敗", 0, "案例沒有腳本");
-                progress?.Invoke(new BatchProgress(i + 1, cases.Count, testCase.Title, passed, failed, cancelled, "失敗（無腳本）"));
+                progress?.Invoke(new BatchProgress(i + 1, cases.Count, testCase.Title, passed, failed, cancelled, "失敗（無腳本）", pending));
                 continue;
             }
 
             var variables = CaseVariables.Build(_db, testCase, sessionPassword, sessionSecret);
             var caseOk = true;
             var caseCancelled = false;
+            var casePending = false;
             foreach (var script in scripts)
             {
                 if (cancellationToken.IsCancellationRequested)
@@ -98,14 +99,16 @@ public sealed class BatchRunner
                 _db.AddBatchItem(batchId, testCase.Id, testCase.Title, credentialLabel, script.Id, script.Name,
                     run.Id, run.Status, run.DurationMs, run.Status == "通過" ? "" : FirstLine(run.Error));
                 if (run.Status == "已取消") caseCancelled = true;
+                else if (run.Status == "待確認") casePending = true;
                 else if (run.Status != "通過") caseOk = false;
             }
 
             if (caseCancelled) cancelled++;
-            else if (caseOk) passed++;
-            else failed++;
+            else if (!caseOk) failed++;
+            else if (casePending) pending++;
+            else passed++;
             progress?.Invoke(new BatchProgress(i + 1, cases.Count, testCase.Title, passed, failed, cancelled,
-                caseCancelled ? "已取消" : caseOk ? "通過" : "失敗"));
+                caseCancelled ? "已取消" : !caseOk ? "失敗" : casePending ? "待確認" : "通過", pending));
         }
 
         sw.Stop();
