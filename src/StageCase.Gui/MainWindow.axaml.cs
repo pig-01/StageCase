@@ -85,7 +85,7 @@ public partial class MainWindow : Window
         Combo("StatusFilter").SelectionChanged += (_, _) => { if (!_loading) RefreshCases(_currentCaseId); };
         Combo("PriorityFilter").SelectionChanged += (_, _) => { if (!_loading) RefreshCases(_currentCaseId); };
 
-        Btn("AddCaseButton").Click += (_, _) => NewCase();
+        Btn("AddCaseButton").Click += async (_, _) => await NewCaseFromUiAsync();
         Btn("SaveCaseButton").Click += (_, _) => SaveCase();
         Btn("DeleteCaseButton").Click += async (_, _) => await DeleteCaseAsync();
         Btn("AddScriptButton").Click += (_, _) => NewScript();
@@ -104,7 +104,10 @@ public partial class MainWindow : Window
         Btn("RefreshRunsButton").Click += (_, _) => RefreshRuns();
         Btn("SaveSettingsButton").Click += (_, _) => SaveSettings();
         Combo("CaseSpaceCombo").SelectionChanged += (_, _) => { if (!_loading) OnCaseSpaceChanged(); };
-        Combo("CaseCredentialCombo").SelectionChanged += (_, _) => { if (!_loading) UpdateCaseTarget(); };
+        Combo("CaseCredentialCombo").SelectionChanged += (_, _) =>
+        {
+            if (!_loading) { ClearTrialSecrets(); UpdateCaseTarget(); }
+        };
         Btn("InsertDomainButton").Click += (_, _) => InsertVariable("{{DOMAIN}}");
         Btn("InsertBaseUrlButton").Click += (_, _) => InsertVariable("{{BASE_URL}}");
         Btn("InsertUsernameButton").Click += (_, _) => InsertVariable("{{USERNAME}}");
@@ -239,6 +242,7 @@ public partial class MainWindow : Window
 
     private void LoadCase(TestCase c)
     {
+        if (_currentCaseId != c.Id) ClearTrialSecrets();
         _currentCaseId = c.Id;
         Text("DetailTitle").Text = c.Title;
         Box("CaseTitleBox").Text = c.Title;
@@ -392,8 +396,25 @@ public partial class MainWindow : Window
     }
 
     // ---------- case / script CRUD ----------
+    private async Task NewCaseFromUiAsync()
+    {
+        RememberScriptDraft();
+        if ((_scriptDrafts.ContainsKey((null, null)) ||
+                (_currentCaseId is null && !string.IsNullOrWhiteSpace(Box("CaseTitleBox").Text))) &&
+            !await ConfirmAsync("新增案例", "開始新案例會捨棄尚未儲存的新案例草稿。要繼續嗎？"))
+            return;
+        NewCase();
+    }
+
     public void NewCase()
     {
+        _scriptDrafts.Remove((null, null));
+        if (_editorKey == (null, null))
+        {
+            _editorBaseline = null;
+            _recordingPreview = null;
+        }
+        ClearTrialSecrets();
         _currentCaseId = null;
         _loading = true; List("CaseList").SelectedItem = null; _loading = false;
         Text("DetailTitle").Text = "新測試案例";
@@ -995,8 +1016,15 @@ public partial class MainWindow : Window
 
     private void OnCaseSpaceChanged()
     {
+        ClearTrialSecrets();
         RefreshCaseCredentialCombo(null);
         UpdateCaseTarget(resetRecordingUrl: true);
+    }
+
+    private void ClearTrialSecrets()
+    {
+        Box("PasswordBox").Text = "";
+        Box("SecretBox").Text = "";
     }
 
     private void UpdateCaseTarget(bool resetRecordingUrl = false)
@@ -1006,7 +1034,10 @@ public partial class MainWindow : Window
         var fallback = _db.GetSettings().BaseUrl?.Trim() ?? "";
         var hasSpaceUrl = !string.IsNullOrWhiteSpace(space?.Domain);
         var domain = hasSpaceUrl ? space!.Domain.Trim() : fallback;
-        Text("CaseTargetText").Text = $"測試環境：{space?.Name ?? "全域設定"} · 帳號組：{credential?.Label ?? "未選擇"}";
+        var origin = Uri.TryCreate(domain, UriKind.Absolute, out var uri) && uri.Scheme is ("http" or "https")
+            ? $"（{uri.GetComponents(UriComponents.SchemeAndServer, UriFormat.SafeUnescaped)}）"
+            : "";
+        Text("CaseTargetText").Text = $"測試環境：{space?.Name ?? "全域設定"}{origin} · 帳號組：{credential?.Label ?? "未選擇"}";
         Text("CaseDomainText").Text = string.IsNullOrWhiteSpace(domain)
             ? "沒有預設網址。請選擇測試環境、設定 Base URL 或直接輸入錄製網址。"
             : $"變數預設網址：{domain}" + (hasSpaceUrl ? "" : "（全域）") + "\n腳本寫死的網址不會隨環境變更。";
@@ -1471,6 +1502,9 @@ public partial class MainWindow : Window
             Check("newCaseTrialDoesNotSave", newTrial?.Status == "待確認" && newTrial.TestCaseId is null &&
                 _db.QueryCases().Count == initialCases && _db.QueryScripts().Count == initialScripts);
 
+            NewCase();
+            Check("newCaseDoesNotInheritOldDraft", string.IsNullOrEmpty(Box("ScriptBox").Text));
+
             // 建立 Space + 兩組帳號
             NewSpace();
             Box("SpaceNameBox").Text = "測試環境";
@@ -1532,7 +1566,7 @@ public partial class MainWindow : Window
             Check("trialPreservesSavedScript", okDetail is not null && okDetail.ScriptId is null &&
                 okDetail.TestCaseId == caseId && _db.QueryScripts(null, caseId).Count == 1 &&
                 _db.GetScript(scriptId.Value)!.Content == savedText);
-            Check("caseTargetVisible", Text("CaseTargetText").Text?.Contains("測試環境 · 帳號組：管理員") == true);
+            Check("caseTargetVisible", Text("CaseTargetText").Text?.Contains("測試環境（https://space.test） · 帳號組：管理員") == true);
             Box("ExpectedUrlBox").Text = "not-a-url";
             var beforeValidation = Box("ScriptBox").Text;
             Check("badExpectedUrl", !AddUrlCheck() && Box("ScriptBox").Text == beforeValidation);
