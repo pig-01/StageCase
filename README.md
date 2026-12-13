@@ -40,18 +40,23 @@
 
 ## 🎬 操作示範
 
-### 錄製產生 playwright-cli 指令
+### 案例管理與分群
 
-輸入起始 URL → 開始錄製 → 在瀏覽器實際操作 → 停止錄製，指令自動產生，
-錄到的帳號密碼會轉成 `{{USERNAME}}` / `{{PASSWORD}}`。
+在「案例管理」新增群組，將案例移至群組，再依群組篩選並開啟案例詳情。群組只儲存在本機，不會隨 Git 或 JSON 同步。
 
-<img src="docs/assets/demo-recording.gif" alt="錄製產生 playwright-cli 指令示範" width="100%">
+<img src="docs/assets/demo-case-management.gif" alt="在案例管理建立群組、移動案例並開啟詳情" width="100%">
+
+### 錄製預覽、網址驗證與草稿試跑
+
+在案例詳情開始錄製，停止後先預覽，再套用到草稿。新增網址驗證後可直接試跑，不會覆蓋已儲存的腳本。此 GIF 使用模擬 CLI 輸出示範操作流程。
+
+<img src="docs/assets/demo-recording.gif" alt="在案例詳情預覽錄製結果、套用到草稿、加入網址驗證並試跑" width="100%">
 
 ### Space 批量測試與 PDF 報告
 
-選擇 Space 與案例 → 依序執行 → 自動產生制式 PDF 測試報告。
+選擇測試環境與案例，依序執行並匯出 PDF。此 GIF 的案例結果來自模擬 CLI，PDF 則由 StageCase 實際產生。
 
-<img src="docs/assets/demo-batch-report.gif" alt="批量測試與 PDF 報告示範" width="100%">
+<img src="docs/assets/demo-batch-report.gif" alt="選擇 Space 和測試案例、執行批量測試並檢視產出的 PDF" width="100%">
 
 ## 🚀 快速開始
 
