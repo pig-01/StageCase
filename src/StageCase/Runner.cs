@@ -65,12 +65,14 @@ public sealed class Runner
     {
         var settings = _db.GetSettings();
         var started = DateTime.Now; var sw = Stopwatch.StartNew();
+        // Drafts have no persisted script row; their history still belongs to the case.
+        long? persistedScriptId = script.Id > 0 ? script.Id : null;
         long runId;
         using (var c = _db.Open())
         {
             using var cmd = c.CreateCommand();
             cmd.CommandText = "INSERT INTO runs(script_id,script_name,test_case_id,status,started_at) VALUES($sid,$name,$cid,'執行中',$st); SELECT last_insert_rowid();";
-            cmd.Parameters.AddWithValue("$sid", script.Id); cmd.Parameters.AddWithValue("$name", script.Name);
+            cmd.Parameters.AddWithValue("$sid", (object?)persistedScriptId ?? DBNull.Value); cmd.Parameters.AddWithValue("$name", script.Name);
             cmd.Parameters.AddWithValue("$cid", (object?)script.TestCaseId ?? DBNull.Value);
             cmd.Parameters.AddWithValue("$st", started.ToString("yyyy-MM-dd HH:mm:ss"));
             runId = Convert.ToInt64(cmd.ExecuteScalar());
@@ -156,7 +158,7 @@ public sealed class Runner
             cmd.Parameters.AddWithValue("$id", runId);
             cmd.ExecuteNonQuery();
         }
-        return new RunItem(runId, script.Id, script.Name, script.TestCaseId, status,
+        return new RunItem(runId, persistedScriptId, script.Name, script.TestCaseId, status,
             started.ToString("yyyy-MM-dd HH:mm:ss"), DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
             sw.ElapsedMilliseconds, output.ToString(), error ?? "", steps);
     }

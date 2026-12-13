@@ -8,6 +8,7 @@ try
 {
     await RunOutcomes();
     ImportIsAtomic();
+    CaseGroupsPreserveCases();
     await PushDoesNotTouchUnapprovedFiles();
     Console.WriteLine("All StageCase regression checks passed.");
 }
@@ -47,6 +48,12 @@ async Task RunOutcomes()
         "Click exit code does not hide a URL mismatch.");
     var verified = script with { Content = "click login\nassert-url https://example.test/login" };
     Check((await runner.RunScriptAsync(verified)).Status == "通過", "Matching assertion passes.");
+    var trial = await runner.RunScriptAsync(verified with { Id = 0, Name = "試跑" });
+    var storedTrial = db.GetRun(trial.Id);
+    Check(trial.Status == "通過" && trial.ScriptId is null && storedTrial?.ScriptId is null &&
+        storedTrial?.TestCaseId == cid && db.QueryScripts(null, cid).Count == 1 &&
+        db.GetScript(scriptId)?.Content == script.Content,
+        "Draft trial is recorded against the case without saving or updating a script.");
     var incomplete = verified with { Content = verified.Content + "\n# [未轉換] expect(...)" };
     Check((await runner.RunScriptAsync(incomplete)).Status == "待確認", "Unconverted assertions are not silently cleared.");
 }
@@ -85,6 +92,40 @@ void ImportIsAtomic()
     Check(summary.Failed == 1 && db.QueryCases().Single(c => c.Id == cid).Title == "Original title"
         && db.GetScript(first) is not null && db.GetScript(second) is not null,
         "A database failure rolls back the entire case.");
+}
+
+void CaseGroupsPreserveCases()
+{
+    var original = Database("groups");
+    var caseId = original.CreateCase(new TestCaseInput("Existing case", "", "中", "", "啟用"));
+    var scriptId = original.CreateScript(new ScriptInput(caseId, "Existing steps", "cli", "snapshot", ""));
+    // Reopen an older schema with cases already present but no grouping tables.
+    using (var connection = original.Open())
+    using (var command = connection.CreateCommand())
+    {
+        command.CommandText = "DROP TABLE case_group_memberships; DROP TABLE case_groups;";
+        command.ExecuteNonQuery();
+    }
+    var db = new Db(original.DbPath);
+    Check(db.QueryCaseGroups().Count == 0 && !db.QueryCaseGroupsByCase().ContainsKey(caseId)
+        && db.GetScript(scriptId) is not null, "Legacy databases open with existing cases ungrouped.");
+    var smoke = db.SaveCaseGroup(" Smoke ");
+    var reports = db.SaveCaseGroup("Reporting");
+    db.SetCaseGroup(caseId, smoke);
+    db.SetCaseGroup(caseId, reports);
+    var duplicateRejected = false;
+    try { db.SaveCaseGroup("SMOKE"); }
+    catch (ArgumentException) { duplicateRejected = true; }
+    db.SaveCaseGroup("Reporting acceptance", reports);
+    var reopened = new Db(original.DbPath);
+    Check(duplicateRejected && reopened.QueryCaseGroupsByCase()[caseId] == reports
+        && reopened.QueryCaseGroups().Single(g => g.Id == reports).Name == "Reporting acceptance"
+        && reopened.QueryCaseGroups().Single(g => g.Id == reports).CaseCount == 1
+        && reopened.QueryCaseGroups().Single(g => g.Id == smoke).CaseCount == 0,
+        "Moving a case changes exactly one membership, survives reopening, and keeps counts correct.");
+    Check(db.DeleteCaseGroup(reports) && !db.QueryCaseGroupsByCase().ContainsKey(caseId)
+        && db.QueryCases().Any(c => c.Id == caseId) && db.GetScript(scriptId)?.TestCaseId == caseId,
+        "Removing a group ungroups its cases but preserves their scripts.");
 }
 
 async Task PushDoesNotTouchUnapprovedFiles()
